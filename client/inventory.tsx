@@ -39,7 +39,7 @@ function Maturity({ value, onChange }: any) {
         exclusive
         value={value}
         onChange={(_, v) => v && onChange(v)}
-        aria-label="Madurez de la piña"
+        aria-label="Madurez del producto"
         size="small"
       >
         {Object.entries(maturities).map(([key, name]) => (
@@ -158,9 +158,9 @@ export function InventoryView({ money }: any) {
       </div>
       {!data.rules.some((r) => r.active) && (
         <Alert severity="info">
-          Configura primero la merma de la piña por presentación y madurez. Para
-          otros productos, registra una compra en su unidad de catálogo para
-          activar el control de existencias.
+          Activa «Este producto tiene merma» en el catálogo para configurar sus
+          presentaciones. Para otros productos, registra una compra en su unidad
+          de catálogo para activar el control de existencias.
         </Alert>
       )}
       <section className="panel">
@@ -300,7 +300,7 @@ export function InventoryView({ money }: any) {
       )}
       {tab === "rules" && (
         <section className="panel">
-          <h2>Merma por presentación y madurez</h2>
+          <h2>Merma por producto, presentación y madurez</h2>
           <Button
             className="neutral"
             onClick={() => M({ kind: "equivalence" })}
@@ -330,6 +330,7 @@ export function InventoryView({ money }: any) {
               </TableHead>
               <TableBody>
                 {data.rules
+                  .filter((r) => r.has_loss)
                   .filter(
                     (r, n, all) =>
                       all.findIndex(
@@ -342,7 +343,7 @@ export function InventoryView({ money }: any) {
                   .map((r) => (
                     <TableRow key={r.product_id + r.maturity}>
                       <TableCell>
-                        {r.product_name || r.name} · {r.name}
+                        {r.product_name || r.name} · {r.presentation}
                       </TableCell>
                       <TableCell>{maturities[r.maturity]}</TableCell>
                       <TableCell>
@@ -510,6 +511,7 @@ export function InventoryView({ money }: any) {
 }
 function RuleForm({ data, initial, onSaved }: any) {
   const [product, P] = useState(initial?.product_id || ""),
+    [lossProduct, LP] = useState(initial?.catalog_product_id || ""),
     [maturity, M] = useState(initial?.maturity || "en_punto"),
     [error, E] = useState(""),
     [busy, B] = useState(false);
@@ -542,7 +544,24 @@ function RuleForm({ data, initial, onSaved }: any) {
     >
       {error && <Alert severity="error">{error}</Alert>}
       <Select
-        label="Presentación de piña"
+        label="Producto con merma"
+        value={lossProduct}
+        onChange={(e) => {
+          LP(e.target.value);
+          P("");
+        }}
+      >
+        <option value="">Seleccionar producto</option>
+        {data.catalogGroups
+          .filter((g) => g.has_loss)
+          .map((g) => (
+            <option key={g.id} value={g.id}>
+              {g.name}
+            </option>
+          ))}
+      </Select>
+      <Select
+        label="Presentación"
         value={product}
         onChange={(e) => P(e.target.value)}
       >
@@ -550,7 +569,8 @@ function RuleForm({ data, initial, onSaved }: any) {
         {data.products
           .filter(
             (p) =>
-              !p.stock_tracked &&
+              p.has_loss &&
+              p.catalog_product_id === lossProduct &&
               ["kg", "libra", "lb", "arroba"].includes(p.unit.toLowerCase()),
           )
           .filter(
@@ -563,14 +583,14 @@ function RuleForm({ data, initial, onSaved }: any) {
           )
           .map((p) => (
             <option key={p.id} value={p.id}>
-              {p.product_name || p.name} · {p.name}
+              {p.presentation}
             </option>
           ))}
       </Select>
       <Maturity value={maturity} onChange={M} />
       <Field
         key={product + maturity}
-        label="Merma por kilo de piña entera (kg)"
+        label="Merma por kilo recibido (kg)"
         type="number"
         min="0"
         max="0.999"
@@ -732,7 +752,7 @@ function MovementForm({ data, initialKind, initialLot, onSaved }: any) {
         </>
       )}
       {kind !== "lot" &&
-        selectedCatalog?.raw &&
+        selectedCatalog?.has_loss &&
         ["purchase", "adjustment"].includes(kind) && (
           <>
             <Maturity value={maturity} onChange={M} />
@@ -835,7 +855,7 @@ function MovementForm({ data, initialKind, initialLot, onSaved }: any) {
               )
               .map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.product_name || p.name} · {p.name} ({p.unit})
+                  {p.product_name || p.name} · {p.presentation} ({p.unit})
                 </option>
               ))}
           </Select>

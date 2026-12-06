@@ -75,6 +75,7 @@ export function ProductEditor({ product, onSaved }: any) {
   const id = useRef(product?.catalog_product_id || product?.id),
     [name, N] = useState(product?.name || ""),
     [active, A] = useState(true),
+    [hasLoss, HL] = useState(false),
     [presentations, P] = useState<any[]>([blank()]),
     [busy, B] = useState(!!product),
     [error, E] = useState("");
@@ -84,6 +85,7 @@ export function ProductEditor({ product, onSaved }: any) {
       .then((g) => {
         N(g.name);
         A(g.active);
+        HL(g.has_loss === true);
         P(groupVariants(g.variants));
       })
       .catch((e) => E(e.message))
@@ -101,6 +103,7 @@ export function ProductEditor({ product, onSaved }: any) {
           const body = {
             name,
             active,
+            hasLoss,
             presentations: presentations.map((p) => ({
               label: p.label,
               image: p.image?.split(",")[1],
@@ -147,6 +150,10 @@ export function ProductEditor({ product, onSaved }: any) {
       <FormControlLabel
         control={<Switch checked={active} onChange={(_, v) => A(v)} />}
         label="Producto disponible"
+      />
+      <FormControlLabel
+        control={<Switch checked={hasLoss} onChange={(_, v) => HL(v)} />}
+        label="Este producto tiene merma"
       />
       {presentations.map((p, index) => (
         <section className="presentation-editor panel" key={p.key}>

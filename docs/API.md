@@ -115,3 +115,9 @@ Para registrar compras, salidas o conteos se envía `catalogProductId`, `unit: "
 Los pedidos convierten kg, libra (0,5 kg) y arroba (12,5 kg) al mismo saldo del producto. `PUT /api/inventory/equivalences` admite `{productId,kgPerUnit}` para cajas u otras unidades, con permisos de inventario. Sin equivalencia, el pedido mantiene su estado y queda por conciliar. No se inventan pesos. Efectos y devoluciones guardan la reserva utilizada.
 
 La migración 031 conserva movimientos originales y consolida los saldos y lotes antiguos con unidad de peso conocida. Los ingresos antiguos en caja o unidad sin equivalencia se conservan como `legacyStock`, con advertencia para pesar y conciliar; no se mezclan con kilos. Los respaldos incluyen equivalencias y referencias de conversión.
+
+### Producto con merma
+
+El catálogo expone `has_loss` en productos agrupados. Crear/editar un producto admite `hasLoss` booleano; omitido al editar conserva el valor y un producto nuevo queda desactivado por defecto. La migración habilita únicamente el producto Piña existente. El interruptor «Este producto tiene merma» está debajo de «Producto disponible».
+
+Inventario filtra productos y reglas por `has_loss` y exige que esté activo antes de guardar una merma. El formulario selecciona primero producto y después presentación. Los ingresos de un producto con merma copian solo las reglas de ese producto y madurez. Apagar el interruptor conserva reglas e ingresos históricos; los pedidos nuevos consumen peso sin merma y las cancelaciones restituyen el consumo original registrado.

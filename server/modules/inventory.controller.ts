@@ -24,12 +24,12 @@ export class InventoryController {
     ).rows[0];
     const rules = (
       await pool.query(
-        "SELECT r.*,p.catalog_product_id,p.name,p.presentation,p.unit,g.name AS product_name FROM inventory_rules r JOIN products p ON p.id=r.product_id LEFT JOIN catalog_products g ON g.id=p.catalog_product_id ORDER BY p.name,p.presentation,p.unit",
+        "SELECT r.*,p.catalog_product_id,p.name,p.presentation,p.unit,g.name AS product_name,g.has_loss FROM inventory_rules r JOIN products p ON p.id=r.product_id LEFT JOIN catalog_products g ON g.id=p.catalog_product_id ORDER BY p.name,p.presentation,p.unit",
       )
     ).rows;
     const products = (
       await pool.query(
-        "SELECT p.id,p.catalog_product_id,p.name,p.presentation,p.unit,p.allows_fraction,g.name AS product_name,EXISTS(SELECT 1 FROM inventory_stock s WHERE (s.product_id=p.id AND s.quantity>0) OR (s.catalog_product_id=p.catalog_product_id AND s.unit<>'kg')) stock_tracked FROM products p LEFT JOIN catalog_products g ON g.id=p.catalog_product_id WHERE p.active ORDER BY g.name,p.name,p.unit",
+        "SELECT p.id,p.catalog_product_id,p.name,p.presentation,p.unit,p.allows_fraction,g.name AS product_name,g.has_loss,EXISTS(SELECT 1 FROM inventory_stock s WHERE (s.product_id=p.id AND s.quantity>0) OR (s.catalog_product_id=p.catalog_product_id AND s.unit<>'kg')) stock_tracked FROM products p LEFT JOIN catalog_products g ON g.id=p.catalog_product_id WHERE p.active ORDER BY g.name,p.name,p.unit",
       )
     ).rows;
     const lots = (
@@ -45,7 +45,7 @@ export class InventoryController {
     return {
       catalogGroups: (
         await pool.query(
-          `SELECT g.id,g.name,'kg' measurement_unit,COALESCE(s.quantity,0) quantity,(s.unit IS NOT NULL) tracked,(s.unit='kg' OR lower(g.name) IN ('piña','pina')) raw FROM catalog_products g LEFT JOIN inventory_stock s ON s.catalog_product_id=g.id OR (s.unit='kg' AND s.catalog_product_id IS NULL AND lower(g.name) IN ('piña','pina')) WHERE g.active ORDER BY g.name`,
+          `SELECT g.id,g.name,g.has_loss,'kg' measurement_unit,COALESCE(s.quantity,0) quantity,(s.unit IS NOT NULL) tracked,(s.unit='kg' OR lower(g.name) IN ('piña','pina')) raw FROM catalog_products g LEFT JOIN inventory_stock s ON s.catalog_product_id=g.id OR (s.unit='kg' AND s.catalog_product_id IS NULL AND lower(g.name) IN ('piña','pina')) WHERE g.active ORDER BY g.name`,
         )
       ).rows,
       equivalences: (await pool.query("SELECT * FROM inventory_equivalences"))
@@ -160,16 +160,21 @@ export class InventoryController {
     await tx(async (c) => {
       const p = (
         await c.query(
-          "SELECT id,unit,presentation,catalog_product_id FROM products WHERE id=$1 FOR UPDATE",
+          "SELECT p.id,p.unit,p.presentation,p.catalog_product_id,g.has_loss FROM products p LEFT JOIN catalog_products g ON g.id=p.catalog_product_id WHERE p.id=$1 FOR UPDATE OF p",
           [b.productId],
         )
       ).rows[0];
       if (!p) fail(404, "Presentación no disponible");
+      if (!p.has_loss)
+        fail(
+          409,
+          "Activa «Este producto tiene merma» en el catálogo antes de configurar su merma",
+        );
       if (
         (
           await c.query(
-            "SELECT 1 FROM inventory_stock WHERE (product_id=$1 AND quantity>0) OR (catalog_product_id=$2 AND unit<>'kg')",
-            [p.id, p.catalog_product_id],
+            "SELECT 1 FROM inventory_stock WHERE (product_id=$1 AND quantity>0) OR (catalog_product_id=$2 AND unit<>'kg' AND NOT $3::boolean)",
+            [p.id, p.catalog_product_id, p.has_loss],
           )
         ).rowCount
       )
@@ -333,6 +338,7 @@ export class InventoryController {
           ["piña", "pina"].includes(catalogGroup.name.toLowerCase());
         if (
           !catalogGroup.raw &&
+          !catalogGroup.has_loss &&
           (
             await c.query(
               "SELECT 1 FROM inventory_rules r JOIN products p ON p.id=r.product_id WHERE p.catalog_product_id=$1 AND r.active",
@@ -506,10 +512,11 @@ export class InventoryController {
       if (delta > 0) {
         let yields = (
           await c.query(
-            "SELECT product_id,raw_kg,output_quantity FROM inventory_rules WHERE maturity=$1 AND active AND $2::boolean=false",
+            "SELECT r.product_id,r.raw_kg,r.output_quantity FROM inventory_rules r JOIN products p ON p.id=r.product_id WHERE r.maturity=$1 AND r.active AND $2::boolean=false AND ($3::uuid IS NULL OR p.catalog_product_id=$3)",
             [
               maturity,
-              !!catalogProduct || !!(catalogGroup && !catalogGroup.raw),
+              !!catalogProduct || !!(catalogGroup && !catalogGroup.has_loss),
+              catalogGroup?.id || null,
             ],
           )
         ).rows;

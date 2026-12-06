@@ -207,6 +207,8 @@ export class OperationsController {
   async saveGroup(req: any) {
     const u = auth(req, ["admin"]),
       b = req.body;
+    if (b.hasLoss !== undefined && typeof b.hasLoss !== "boolean")
+      fail(400, "Configuración de merma inválida");
     const presentations = b.presentations;
     if (
       !Array.isArray(presentations) ||
@@ -227,15 +229,14 @@ export class OperationsController {
         )
           fail(404, "Producto no encontrado");
         await c.query(
-          "UPDATE catalog_products SET name=$2,active=$3 WHERE id=$1",
-          [id, text(b.name, 100), b.active !== false],
+          "UPDATE catalog_products SET name=$2,active=$3,has_loss=COALESCE($4,has_loss) WHERE id=$1",
+          [id, text(b.name, 100), b.active !== false, b.hasLoss ?? null],
         );
       } else
-        await c.query("INSERT INTO catalog_products VALUES($1,$2,$3)", [
-          id,
-          text(b.name, 100),
-          b.active !== false,
-        ]);
+        await c.query(
+          "INSERT INTO catalog_products(id,name,active,has_loss) VALUES($1,$2,$3,$4)",
+          [id, text(b.name, 100), b.active !== false, b.hasLoss === true],
+        );
       const kept = [];
       const combos = new Set();
       for (const p of presentations) {

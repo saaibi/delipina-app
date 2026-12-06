@@ -1275,7 +1275,7 @@ test('Módulos globales conservan valores anteriores y protegen inventario en se
 });
 
 test('Compras por proveedor, madurez y rendimiento interno sin alterar la creación o aceptación de pedidos',async()=>{
- const created=await call('admin','post','/product-groups',{name:'Piña inventario',presentations:[{label:'Picada',units:[{unit:'kg',price:10000}]}]});assert.equal(created.status,200,JSON.stringify(created.body));
+ const created=await call('admin','post','/product-groups',{name:'Piña inventario',hasLoss:true,presentations:[{label:'Picada',units:[{unit:'kg',price:10000}]}]});assert.equal(created.status,200,JSON.stringify(created.body));
  const product=(await call('admin','get',`/product-groups/${created.body.id}`)).body.variants[0];
  const rule={productId:product.id,rawUnit:'kg',rawQuantity:37.5,outputQuantity:31.25,maturity:'madura',active:true};assert.equal((await call('admin','put','/inventory/rules',rule)).status,200);
  const purchase={kind:'purchase',unit:'kg',quantity:37.5,totalCost:10000000,supplierName:'Proveedor inventario',maturity:'madura',notes:'Ingreso de prueba'};
@@ -1325,6 +1325,7 @@ test('Inventario de catálogo separado, descuento idempotente, cancelación y co
  assert.equal(Number((await call('admin','get','/inventory')).body.stock[0].quantity),rawBefore);
  const history=await call('admin','get',`/inventory/movements?productId=${box.id}&pageSize=100`);assert.equal(history.status,200,JSON.stringify(history.body));assert.equal(history.body.total,5);assert.ok(history.body.rows.every(r=>r.measurement_unit==='Caja'&&r.product_name.includes('Panela')));
  assert.equal((await call('admin','post','/inventory/movements',{kind:'waste',productId:box.id,unit:'Caja',quantity:1,notes:'Caja dañada'},randomUUID())).status,200);assert.equal(await balance(box.id),2);
+ await pool.query('UPDATE catalog_products SET has_loss=true WHERE id=$1',[group.body.id]);
  assert.equal((await call('admin','put','/inventory/rules',{productId:kg.id,maturity:'madura',lossKgPerKg:0.2,active:true})).status,200);
  const rule=(await call('admin','get','/inventory')).body.rules.find(r=>r.product_id===kg.id);assert.equal(Number(rule.raw_kg),1);assert.equal(Number(rule.output_quantity),0.8);
  assert.equal((await call('admin','post','/inventory/movements',{...purchase,productId:kg.id,unit:'kg'},randomUUID())).status,409);
@@ -1356,10 +1357,30 @@ test('Un saldo en kg por producto del catálogo, compra simple y descuento compa
  assert.equal((await call('admin','put','/inventory/equivalences',{productId:box.id,kgPerUnit:5})).status,200);
  await call('admin','post','/inventory/reconcile',{orderId:boxed.id});assert.equal(await balance(),90);
  const history=await call('admin','get',`/inventory/movements?productId=${group.body.id}`);assert.equal(history.status,200,JSON.stringify(history.body));assert.ok(history.body.total>=4);
- const pineapple=await call('admin','post','/product-groups',{name:'Piña merma agrupada',presentations:[{label:'Picada',units:[{unit:'kg',price:10000},{unit:'lb',price:5000},{unit:'arroba',price:100000}]}]});
+ const pineapple=await call('admin','post','/product-groups',{name:'Piña merma agrupada',hasLoss:true,presentations:[{label:'Picada',units:[{unit:'kg',price:10000},{unit:'lb',price:5000},{unit:'arroba',price:100000}]}]});
  const pv=(await call('admin','get',`/product-groups/${pineapple.body.id}`)).body.variants;
  const pk=pv.find(v=>v.unit==='kg');assert.equal((await call('admin','put','/inventory/rules',{productId:pk.id,maturity:'verde',lossKgPerKg:0.2,active:true})).status,200);
  const rules=(await summary()).rules.filter(r=>r.catalog_product_id===pineapple.body.id);assert.equal(rules.length,3);assert.equal(Number(rules.find(r=>r.unit==='lb').output_quantity),1.6);
  const newProduct=await call('admin','post','/product-groups',{name:'Producto nuevo automático',presentations:[{label:'Natural',units:[{unit:'kg',price:100}]}]});assert.equal((await summary()).catalogGroups.filter(g=>g.id===newProduct.body.id).length,1);
+ await call('admin','put','/settings/modules',{enabledModules:{inventory:false}});
+});
+
+test('Catálogo habilita merma por producto y apagarla conserva los consumos anteriores',async()=>{
+ await call('admin','put','/settings/modules',{enabledModules:{inventory:true}});
+ const draft={name:'Fruta con merma opcional',presentations:[{label:'Natural',units:[{unit:'kg',price:10000}]}]};
+ const created=await call('admin','post','/product-groups',draft);assert.equal(created.status,200,JSON.stringify(created.body));
+ let detail=(await call('admin','get',`/product-groups/${created.body.id}`)).body;const variant=detail.variants[0];assert.equal(detail.has_loss,false);
+ const rule={productId:variant.id,maturity:'en_punto',lossKgPerKg:0.2,active:true};assert.equal((await call('admin','put','/inventory/rules',rule)).status,409);
+ const update=async(flag)=>call('admin','put',`/product-groups/${created.body.id}`,{...draft,hasLoss:flag,presentations:[{label:'Natural',units:[{id:variant.id,unit:'kg',price:10000}]}]});
+ assert.equal((await update(true)).status,200);assert.equal((await call('admin','get',`/product-groups/${created.body.id}`)).body.has_loss,true);assert.equal((await call('admin','put','/inventory/rules',rule)).status,200);
+ const purchase=await call('admin','post','/inventory/movements',{kind:'purchase',catalogProductId:created.body.id,unit:'kg',quantity:10,totalCost:100000,supplierName:'Proveedor fruta'},randomUUID());assert.equal(purchase.status,200,JSON.stringify(purchase.body));
+ const balance=async()=>Number((await call('admin','get','/inventory')).body.catalogGroups.find(g=>g.id===created.body.id).quantity);
+ const make=async()=>{const r=await call('client','post','/orders',{...body,credit:false,paymentMethod:'online',items:[{productId:variant.id,quantity:1}]},randomUUID());assert.equal(r.status,200);return r.body;};
+ const first=await make();assert.equal((await call('admin','post',`/orders/${first.id}/action`,{action:'confirm'})).status,200);assert.equal(await balance(),8.75);
+ assert.equal((await update(false)).status,200);const second=await make();assert.equal((await call('admin','post',`/orders/${second.id}/action`,{action:'confirm'})).status,200);assert.equal(await balance(),7.75);
+ assert.equal((await call('admin','post',`/orders/${first.id}/action`,{action:'cancel',reason:'Reponer'})).status,200);assert.equal(await balance(),9);
+ assert.equal((await call('admin','put','/inventory/rules',rule)).status,409);
+ const cfg=(await call('admin','get','/inventory')).body;assert.equal(cfg.products.find(p=>p.id===variant.id).has_loss,false);
+ assert.equal((await call('client','put',`/product-groups/${created.body.id}`,{...draft,hasLoss:true})).status,403);
  await call('admin','put','/settings/modules',{enabledModules:{inventory:false}});
 });

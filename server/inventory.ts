@@ -38,7 +38,7 @@ async function applyOrderInventory(c: any, order: any, actor: string) {
     return;
   const lines = (
     await c.query(
-      `SELECT i.name,i.quantity,i.product_id FROM items i WHERE i.order_id=$1 AND EXISTS(SELECT 1 FROM inventory_rules r WHERE r.product_id=i.product_id AND r.active) OR i.order_id=$1 AND EXISTS(SELECT 1 FROM inventory_lots l WHERE l.remaining_kg>0 AND l.yields @> jsonb_build_array(jsonb_build_object('product_id',i.product_id::text)))`,
+      `SELECT i.name,i.quantity,i.product_id,g.has_loss,p.unit FROM items i JOIN products p ON p.id=i.product_id LEFT JOIN catalog_products g ON g.id=p.catalog_product_id WHERE i.order_id=$1 AND ((g.has_loss AND EXISTS(SELECT 1 FROM inventory_rules r WHERE r.product_id=i.product_id AND r.active) AND NOT EXISTS(SELECT 1 FROM inventory_stock s WHERE s.catalog_product_id=g.id AND s.unit<>'kg')) OR EXISTS(SELECT 1 FROM inventory_stock s WHERE s.unit='kg' AND s.catalog_product_id=g.id) OR lower(g.name) IN ('piña','pina') OR (g.has_loss AND EXISTS(SELECT 1 FROM inventory_lots l WHERE l.stock_unit='kg' AND l.remaining_kg>0 AND l.yields @> jsonb_build_array(jsonb_build_object('product_id',i.product_id::text)))))`,
       [order.id],
     )
   ).rows;
@@ -62,12 +62,16 @@ async function applyOrderInventory(c: any, order: any, actor: string) {
     for (const lot of lots) {
       if (lot.remaining <= 0) continue;
       const rule = lot.yields.find((r) => r.product_id === line.product_id);
-      if (!rule)
+      if (line.has_loss && !rule)
         fail(
           409,
           `Falta rendimiento para ${line.name} con piña ${{ en_punto: "en punto", verde: "verde", madura: "madura" }[lot.maturity]}; edita los rendimientos de ese ingreso.`,
         );
-      const ratio = Number(rule.raw_kg) / Number(rule.output_quantity),
+      const ratio = line.has_loss
+          ? Number(rule.raw_kg) / Number(rule.output_quantity)
+          : { kg: 1, libra: 0.5, lb: 0.5, arroba: 12.5 }[
+              line.unit.toLowerCase()
+            ] || 1,
         needed = Math.ceil(remaining * ratio * 1000 - 1e-8) / 1000,
         take = Math.min(lot.remaining, needed);
       remaining = Math.max(0, remaining - take / ratio);
@@ -167,7 +171,7 @@ export async function consumeOrderInventory(c: any, order: any, actor: string) {
 async function consumeCatalogStock(c: any, order: any, actor: string) {
   const lines = (
     await c.query(
-      `SELECT i.product_id,i.quantity,i.name,s.unit stock_unit,s.catalog_product_id,s.measurement_unit,e.unit equivalent_unit,e.kg_per_unit FROM items i JOIN products p ON p.id=i.product_id JOIN inventory_stock s ON (s.catalog_product_id=p.catalog_product_id AND s.unit<>'kg') OR (s.product_id=i.product_id AND NOT EXISTS(SELECT 1 FROM inventory_stock grouped WHERE grouped.catalog_product_id=p.catalog_product_id)) LEFT JOIN inventory_equivalences e ON e.product_id=i.product_id WHERE i.order_id=$1 ORDER BY s.unit,i.product_id FOR UPDATE OF s`,
+      `SELECT i.product_id,i.quantity,i.name,s.unit stock_unit,s.catalog_product_id,g.has_loss,s.measurement_unit,e.unit equivalent_unit,e.kg_per_unit FROM items i JOIN products p ON p.id=i.product_id LEFT JOIN catalog_products g ON g.id=p.catalog_product_id JOIN inventory_stock s ON (s.catalog_product_id=p.catalog_product_id AND s.unit<>'kg') OR (s.product_id=i.product_id AND NOT EXISTS(SELECT 1 FROM inventory_stock grouped WHERE grouped.catalog_product_id=p.catalog_product_id)) LEFT JOIN inventory_equivalences e ON e.product_id=i.product_id WHERE i.order_id=$1 ORDER BY s.unit,i.product_id FOR UPDATE OF s`,
       [order.id],
     )
   ).rows;
@@ -201,7 +205,7 @@ async function consumeCatalogStock(c: any, order: any, actor: string) {
       normalizeUnit(originalUnit) !== normalizeUnit(line.measurement_unit)
     )
       fail(409, `La unidad de ${line.name} cambió; revisa su inventario`);
-    const quantity =
+    let quantity =
       Math.ceil(Number(line.quantity) * factor * 1000 - 1e-8) / 1000;
     const available = Number(
       (
@@ -211,7 +215,7 @@ async function consumeCatalogStock(c: any, order: any, actor: string) {
         )
       ).rows[0].quantity,
     );
-    if (quantity > available)
+    if (!line.has_loss && quantity > available)
       fail(
         409,
         `Existencias insuficientes de ${line.name} (${line.measurement_unit}); registra la compra o revisa el conteo.`,
@@ -222,21 +226,42 @@ async function consumeCatalogStock(c: any, order: any, actor: string) {
         [line.stock_unit],
       )
     ).rows;
-    let remaining = quantity;
+    let remaining = line.has_loss ? Number(line.quantity) : quantity;
+    if (line.has_loss) quantity = 0;
     const details = [];
     for (const lot of lots) {
-      const take = Math.min(remaining, Number(lot.remaining_kg));
+      const rule = line.has_loss
+        ? lot.yields.find((r) => r.product_id === line.product_id)
+        : null;
+      if (line.has_loss && !rule)
+        fail(
+          409,
+          `Falta configurar la merma de ${line.name} para la madurez del ingreso`,
+        );
+      const ratio = line.has_loss
+        ? Number(rule.raw_kg) / Number(rule.output_quantity)
+        : 1;
+      const take = Math.min(
+        Math.ceil(remaining * ratio * 1000 - 1e-8) / 1000,
+        Number(lot.remaining_kg),
+      );
       if (take > 0) {
         await c.query(
           "UPDATE inventory_lots SET remaining_kg=remaining_kg-$2 WHERE id=$1",
           [lot.id, take],
         );
         details.push({ lotId: lot.id, quantity: take });
-        remaining = Math.round((remaining - take) * 1000) / 1000;
+        remaining = Math.max(
+          0,
+          Math.round((remaining - take / ratio) * 1e9) / 1e9,
+        );
+        if (line.has_loss)
+          quantity = Math.round((quantity + take) * 1000) / 1000;
       }
       if (!remaining) break;
     }
-    if (remaining > 0) fail(409, `Revisa los ingresos de ${line.name}`);
+    if (remaining > 0 || quantity > available)
+      fail(409, `Revisa los ingresos de ${line.name}`);
     const balance = Math.round((available - quantity) * 1000) / 1000;
     await c.query("UPDATE inventory_stock SET quantity=$2 WHERE unit=$1", [
       line.stock_unit,
