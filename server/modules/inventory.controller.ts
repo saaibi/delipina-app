@@ -4,13 +4,15 @@ import { randomUUID, createHash } from "node:crypto";
 import { pool, tx, fail } from "../db.js";
 import { auth, broadcast, text, cents } from "../domain.js";
 import { businessDate } from "../business-day.js";
-const unitFactors = { kg: 1, libra: 0.5, arroba: 12.5, unidad: 1 };
+const unitFactors = { kg: 1, lb: 0.5, libra: 0.5, arroba: 12.5, unidad: 1 };
 @Controller("api/inventory")
 export class InventoryController {
   @Get() @HttpCode(200) async summary(@Req() req: any) {
     auth(req, ["admin"]);
     const stock = (
-      await pool.query("SELECT * FROM inventory_stock ORDER BY unit")
+      await pool.query(
+        "SELECT * FROM inventory_stock WHERE unit='kg' ORDER BY unit",
+      )
     ).rows;
     const suppliers = (
       await pool.query("SELECT id,name FROM inventory_suppliers ORDER BY name")
@@ -27,12 +29,12 @@ export class InventoryController {
     ).rows;
     const products = (
       await pool.query(
-        "SELECT p.id,p.name,p.presentation,p.unit,g.name AS product_name FROM products p LEFT JOIN catalog_products g ON g.id=p.catalog_product_id WHERE p.active ORDER BY g.name,p.name,p.unit",
+        "SELECT p.id,p.name,p.presentation,p.unit,p.allows_fraction,g.name AS product_name,EXISTS(SELECT 1 FROM inventory_stock s WHERE s.product_id=p.id) stock_tracked FROM products p LEFT JOIN catalog_products g ON g.id=p.catalog_product_id WHERE p.active ORDER BY g.name,p.name,p.unit",
       )
     ).rows;
     const lots = (
       await pool.query(
-        "SELECT l.*,m.original_quantity,m.notes,s.name supplier FROM inventory_lots l JOIN inventory_movements m ON m.id=l.id LEFT JOIN inventory_suppliers s ON s.id=m.supplier_id WHERE l.remaining_kg>0 ORDER BY l.received_on,l.created_at,l.id",
+        "SELECT l.*,m.original_quantity,m.notes,s.name supplier FROM inventory_lots l JOIN inventory_movements m ON m.id=l.id LEFT JOIN inventory_suppliers s ON s.id=m.supplier_id WHERE l.remaining_kg>0 AND l.stock_unit='kg' ORDER BY l.received_on,l.created_at,l.id",
       )
     ).rows;
     const pending = (
@@ -41,6 +43,11 @@ export class InventoryController {
       )
     ).rows;
     return {
+      catalogStock: (
+        await pool.query(
+          `SELECT p.id product_id,p.name,p.presentation,p.unit measurement_unit,g.name product_name,COALESCE(s.quantity,0) quantity,(s.product_id IS NOT NULL) tracked FROM products p LEFT JOIN catalog_products g ON g.id=p.catalog_product_id LEFT JOIN inventory_stock s ON s.product_id=p.id WHERE p.active ORDER BY g.name,p.name,p.unit`,
+        )
+      ).rows,
       stock: stock.length ? stock : [{ unit: "kg", quantity: 0 }],
       suppliers,
       purchases,
@@ -64,7 +71,10 @@ export class InventoryController {
     )
       fail(400, "Paginación inválida");
     const supplier = req.query.supplierId || null,
-      kind = req.query.kind || null;
+      kind = req.query.kind || null,
+      product = req.query.productId || null;
+    if (product && !/^[0-9a-f-]{36}$/i.test(product))
+      fail(400, "Producto inválido");
     if (supplier && !/^[0-9a-f-]{36}$/i.test(supplier))
       fail(400, "Proveedor inválido");
     if (
@@ -80,18 +90,18 @@ export class InventoryController {
     )
       fail(400, "Tipo inválido");
     const where =
-      "($1::uuid IS NULL OR m.supplier_id=$1) AND ($2::text IS NULL OR m.kind=$2)";
+      "($1::uuid IS NULL OR m.supplier_id=$1) AND ($2::text IS NULL OR m.kind=$2) AND ($5::text IS NULL OR m.unit='product:'||$5)";
     const rows = (
       await pool.query(
-        `SELECT m.*,s.name supplier,a.name actor FROM inventory_movements m LEFT JOIN inventory_suppliers s ON s.id=m.supplier_id JOIN users a ON a.id=m.actor_id WHERE ${where} ORDER BY m.occurred_on DESC,m.created_at DESC,m.id LIMIT $3 OFFSET $4`,
-        [supplier, kind, size, page * size],
+        `SELECT m.*,s.name supplier,a.name actor,st.measurement_unit,COALESCE(g.name||' · ','')||p.name product_name FROM inventory_movements m JOIN inventory_stock st ON st.unit=m.unit LEFT JOIN products p ON p.id=st.product_id LEFT JOIN catalog_products g ON g.id=p.catalog_product_id LEFT JOIN inventory_suppliers s ON s.id=m.supplier_id JOIN users a ON a.id=m.actor_id WHERE ${where} ORDER BY m.occurred_on DESC,m.created_at DESC,m.id LIMIT $3 OFFSET $4`,
+        [supplier, kind, size, page * size, product],
       )
     ).rows;
     const total = Number(
       (
         await pool.query(
-          `SELECT count(*) n FROM inventory_movements m WHERE ${where}`,
-          [supplier, kind],
+          `SELECT count(*) n FROM inventory_movements m WHERE ${where.replaceAll("$5", "$3")}`,
+          [supplier, kind, product],
         )
       ).rows[0].n,
     );
@@ -99,7 +109,30 @@ export class InventoryController {
   }
   @Put("rules") @HttpCode(200) async rule(@Req() req: any) {
     auth(req, ["admin"]);
-    const b = req.body;
+    const b = { ...req.body };
+    if (b.lossKgPerKg !== undefined) {
+      const product = (
+        await pool.query("SELECT unit FROM products WHERE id=$1", [b.productId])
+      ).rows[0];
+      const factor = unitFactors[product?.unit?.toLowerCase()];
+      const loss = Number(b.lossKgPerKg);
+      if (
+        !factor ||
+        !["kg", "libra", "lb", "arroba"].includes(
+          product?.unit?.toLowerCase(),
+        ) ||
+        !Number.isFinite(loss) ||
+        loss < 0 ||
+        loss >= 1
+      )
+        fail(
+          400,
+          "La merma debe estar entre 0 y menos de 1 kg por kilo recibido",
+        );
+      b.rawUnit = "kg";
+      b.rawQuantity = 1;
+      b.outputQuantity = (1 - loss) / factor;
+    }
     if (
       !["en_punto", "verde", "madura"].includes(b.maturity) ||
       b.rawUnit !== "kg" ||
@@ -112,30 +145,43 @@ export class InventoryController {
       typeof b.active !== "boolean"
     )
       fail(400, "Rendimiento inválido");
-    const p = (
-      await pool.query("SELECT id,unit FROM products WHERE id=$1", [
-        b.productId,
-      ])
-    ).rows[0];
-    if (!p) fail(404, "Presentación no disponible");
-    if (
-      b.active &&
-      !["kg", "libra", "arroba", "lb"].includes(p.unit.toLowerCase())
-    )
-      fail(
-        400,
-        "Configura el rendimiento en una presentación de peso (kg, libra o arroba)",
+    await tx(async (c) => {
+      const p = (
+        await c.query("SELECT id,unit FROM products WHERE id=$1 FOR UPDATE", [
+          b.productId,
+        ])
+      ).rows[0];
+      if (!p) fail(404, "Presentación no disponible");
+      if (
+        (
+          await c.query("SELECT 1 FROM inventory_stock WHERE product_id=$1", [
+            p.id,
+          ])
+        ).rowCount
+      )
+        fail(
+          409,
+          "Esta presentación ya tiene inventario directo; no puede descontar también piña entera",
+        );
+      if (
+        b.active &&
+        !["kg", "libra", "arroba", "lb"].includes(p.unit.toLowerCase())
+      )
+        fail(
+          400,
+          "Configura el rendimiento en una presentación de peso (kg, libra o arroba)",
+        );
+      await c.query(
+        "INSERT INTO inventory_rules(product_id,maturity,raw_kg,output_quantity,active) VALUES($1,$2,$3,$4,$5) ON CONFLICT(product_id,maturity) DO UPDATE SET raw_kg=excluded.raw_kg,output_quantity=excluded.output_quantity,active=excluded.active",
+        [
+          p.id,
+          b.maturity,
+          Number(b.rawQuantity),
+          Number(b.outputQuantity),
+          b.active,
+        ],
       );
-    await pool.query(
-      "INSERT INTO inventory_rules(product_id,maturity,raw_kg,output_quantity,active) VALUES($1,$2,$3,$4,$5) ON CONFLICT(product_id,maturity) DO UPDATE SET raw_kg=excluded.raw_kg,output_quantity=excluded.output_quantity,active=excluded.active",
-      [
-        p.id,
-        b.maturity,
-        Number(b.rawQuantity),
-        Number(b.outputQuantity),
-        b.active,
-      ],
-    );
+    });
     await broadcast();
     return { ok: true };
   }
@@ -158,13 +204,17 @@ export class InventoryController {
           req.params.id,
         ])
       ).rows[0];
-      if (!lot || Number(lot.remaining_kg) <= 0)
+      if (!lot || lot.stock_unit !== "kg" || Number(lot.remaining_kg) <= 0)
         fail(409, "La compra ya no tiene existencias");
       const yields = [];
       for (const r of b.yields) {
         if (
-          !(await c.query("SELECT id FROM products WHERE id=$1", [r.productId]))
-            .rowCount ||
+          !(
+            await c.query(
+              "SELECT id FROM products WHERE id=$1 AND NOT EXISTS(SELECT 1 FROM inventory_stock WHERE product_id=$1)",
+              [r.productId],
+            )
+          ).rowCount ||
           !Number.isFinite(Number(r.rawQuantity)) ||
           Number(r.rawQuantity) <= 0 ||
           Number(r.rawQuantity) > 1e9 ||
@@ -222,21 +272,47 @@ export class InventoryController {
         if (prev.request_hash !== hash) fail(409, "Clave reutilizada");
         return prev.response;
       }
+      let catalogProduct: any = null;
+      if (b.productId) {
+        if (!/^[0-9a-f-]{36}$/i.test(b.productId))
+          fail(400, "Producto inválido");
+        catalogProduct = (
+          await c.query(
+            "SELECT id,unit,allows_fraction FROM products WHERE id=$1 AND active FOR UPDATE",
+            [b.productId],
+          )
+        ).rows[0];
+        if (!catalogProduct) fail(404, "Producto no disponible");
+        if (
+          (
+            await c.query(
+              "SELECT 1 FROM inventory_rules WHERE product_id=$1 AND active UNION ALL SELECT 1 FROM inventory_lots WHERE stock_unit='kg' AND remaining_kg>0 AND yields @> jsonb_build_array(jsonb_build_object('product_id',$1::text))",
+              [b.productId],
+            )
+          ).rowCount
+        )
+          fail(
+            409,
+            "Esta presentación consume piña entera; registra su materia prima",
+          );
+      }
       if (
         !["purchase", "consumption", "waste", "adjustment"].includes(b.kind) ||
-        b.unit !== "kg"
+        b.unit !== (catalogProduct?.unit || "kg")
       )
         fail(400, "Movimiento o unidad inválidos");
       const qty = Number(b.quantity),
-        factor = unitFactors[b.unit],
-        unit = b.unit === "unidad" ? "unidad" : "kg";
+        factor = 1,
+        unit = catalogProduct ? "product:" + catalogProduct.id : "kg";
       if (
         !Number.isFinite(qty) ||
         qty < 0 ||
         qty > 1e9 ||
         (b.kind !== "adjustment" && qty === 0) ||
         Math.abs(qty * 1000 - Math.round(qty * 1000)) > 0.00001 ||
-        (unit === "unidad" && !Number.isInteger(qty))
+        (catalogProduct &&
+          !catalogProduct.allows_fraction &&
+          !Number.isInteger(qty))
       )
         fail(400, "Cantidad inválida: hasta 3 decimales; unidades enteras");
       const today = await businessDate(c),
@@ -247,7 +323,8 @@ export class InventoryController {
         new Date(date + "T12:00:00Z").toISOString().slice(0, 10) !== date
       )
         fail(400, "Usa una fecha válida de hoy o anterior");
-      const notes = text(b.notes, 1000) || "";
+      const notes =
+        b.notes === undefined || b.notes === "" ? "" : text(b.notes, 1000);
       const maturity = b.maturity || "en_punto";
       if (!["en_punto", "verde", "madura"].includes(maturity))
         fail(400, "Madurez inválida");
@@ -278,8 +355,22 @@ export class InventoryController {
         if (!supplier) fail(400, "Selecciona o escribe un proveedor");
       }
       await c.query(
-        "INSERT INTO inventory_stock(unit) VALUES('kg') ON CONFLICT(unit) DO NOTHING",
+        "INSERT INTO inventory_stock(unit,product_id,measurement_unit) VALUES($1,$2,$3) ON CONFLICT(unit) DO NOTHING",
+        [unit, catalogProduct?.id || null, catalogProduct?.unit || "kg"],
       );
+      if (
+        catalogProduct &&
+        (
+          await c.query(
+            "SELECT measurement_unit FROM inventory_stock WHERE unit=$1",
+            [unit],
+          )
+        ).rows[0].measurement_unit !== catalogProduct.unit
+      )
+        fail(
+          409,
+          "La unidad de esta presentación cambió; conserva la unidad del inventario o crea una nueva presentación",
+        );
       const current = Number(
         (
           await c.query(
@@ -325,11 +416,11 @@ export class InventoryController {
       if (delta > 0) {
         let yields = (
           await c.query(
-            "SELECT product_id,raw_kg,output_quantity FROM inventory_rules WHERE maturity=$1 AND active",
-            [maturity],
+            "SELECT product_id,raw_kg,output_quantity FROM inventory_rules WHERE maturity=$1 AND active AND $2::boolean=false",
+            [maturity, !!catalogProduct],
           )
         ).rows;
-        if (b.yields !== undefined) {
+        if (!catalogProduct && b.yields !== undefined) {
           if (
             !Array.isArray(b.yields) ||
             b.yields.length > 500 ||
@@ -339,9 +430,10 @@ export class InventoryController {
           yields = [];
           for (const r of b.yields) {
             const product = (
-              await c.query("SELECT id FROM products WHERE id=$1", [
-                r.productId,
-              ])
+              await c.query(
+                "SELECT id FROM products WHERE id=$1 AND NOT EXISTS(SELECT 1 FROM inventory_stock WHERE product_id=$1)",
+                [r.productId],
+              )
             ).rows[0];
             if (
               !product ||
@@ -361,10 +453,10 @@ export class InventoryController {
           }
         }
         await c.query(
-          "INSERT INTO inventory_lots(id,remaining_kg,maturity,received_on,yields) VALUES($1,$2,$3,$4,$5)",
-          [id, delta, maturity, date, JSON.stringify(yields)],
+          "INSERT INTO inventory_lots(id,remaining_kg,maturity,received_on,yields,stock_unit) VALUES($1,$2,$3,$4,$5,$6)",
+          [id, delta, maturity, date, JSON.stringify(yields), unit],
         );
-      } else await removeLotStock(c, -delta);
+      } else await removeLotStock(c, -delta, unit);
       await c.query("UPDATE inventory_movements SET maturity=$2 WHERE id=$1", [
         id,
         maturity,

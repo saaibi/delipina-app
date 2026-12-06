@@ -97,3 +97,11 @@ El listado de solicitudes filtra las paradas asignadas o no disponibles, recalcu
 `reschedule` sobre una entrega fallida vuelve a `enroute`, conserva un mensajero activo, actualiza `operation_day` y limpia la incidencia vigente. Mantiene la factura y la reserva de crédito sin duplicarlas. El historial conserva el motivo original de fallo. La migración 018 agrega el indicador de fallo para distinguirlo de un rechazo inicial.
 
 Los pedidos incluyen `delivery_group`, una clave opaca del cliente y dirección para agrupación visual. La proyección de Planta conserva esa clave sin exponer dirección o precios. Las operaciones continúan recibiendo el ID de cada pedido individual.
+
+### Inventario por presentación y merma
+
+`GET /api/inventory` conserva piña cruda en `stock` (`unit=kg`) y agrega `catalogStock`: presentaciones activas con saldo, unidad y `tracked` (control activado al registrar su primer ingreso). `products` incluye `stock_tracked`. Una presentación se controla por su unidad de catálogo; no se convierten cajas en unidades sin una equivalencia configurada.
+
+`POST /api/inventory/movements` admite `productId` opcional para producto de catálogo. Sin él conserva el contrato anterior de piña entera. Con él, `unit` debe coincidir con la unidad de la presentación; registra compra, salida, merma o conteo separados de la piña. Mantiene permisos e idempotencia. No permite controlar directamente una presentación que tiene rendimiento activo de materia prima. El primer ingreso activa su descuento interno al confirmar pedidos; faltantes generan conciliación sin bloquear pedidos. Se revierte solo al cancelar antes de preparar, una sola vez. Movimientos incluyen `product_name` y `measurement_unit`, filtro opcional `productId`.
+
+`PUT /api/inventory/rules` admite `lossKgPerKg` entre 0 inclusive y 1 exclusivo para una presentación de peso y madurez. Significa kilos perdidos por cada kilo de piña entera recibido. Convierte la unidad de venta a kg y guarda `raw_kg=1`, `output_quantity=(1-merma)/factorUnidad`. Conserva el contrato de rendimiento anterior y la copia inmutable por ingreso. No aplica sobre productos con inventario directo activado. No se inventan mermas predeterminadas.

@@ -1,4 +1,5 @@
 import { isModuleEnabled, featureForView } from "../shared/modules";
+import Warehouse from "@mui/icons-material/Warehouse";
 import Avatar from "@mui/material/Avatar";
 import Menu from "@mui/material/Menu";
 import MenuItem from "@mui/material/MenuItem";
@@ -331,7 +332,7 @@ const navFor = (user: any) => {
       ["payments", "Cartera", Payments],
       ["analytics", "Análisis", Insights],
       ["catalog", "Catálogo", Inventory],
-      ["inventory", "Inventario", Inventory],
+      ["inventory", "Inventario", Warehouse],
     ];
   if (user.role === "courier")
     return [
@@ -345,7 +346,7 @@ const navFor = (user: any) => {
         ["orders", "Pedidos", ReceiptLong, "orders"],
         ["plant", "Planta", Restaurant, "plant"],
         ["catalog", "Catálogo", Inventory, "catalog"],
-        ["inventory", "Inventario", Inventory, "inventory"],
+        ["inventory", "Inventario", Warehouse, "inventory"],
         ["payments", "Cartera", Payments, "portfolio"],
         ["analytics", "Análisis", Insights, "analytics"],
         ["audit", "Trazabilidad", ReceiptLong, "audit"],

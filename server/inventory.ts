@@ -1,10 +1,11 @@
 import { fail } from "./db.js";
 import { randomUUID } from "node:crypto";
 import { isModuleEnabled } from "../shared/modules.js";
-export async function removeLotStock(c: any, amount: number) {
+export async function removeLotStock(c: any, amount: number, stockUnit = "kg") {
   const lots = (
     await c.query(
-      "SELECT * FROM inventory_lots WHERE remaining_kg>0 ORDER BY received_on,created_at,id FOR UPDATE",
+      "SELECT * FROM inventory_lots WHERE remaining_kg>0 AND stock_unit=$1 ORDER BY received_on,created_at,id FOR UPDATE",
+      [stockUnit],
     )
   ).rows;
   let rest = amount;
@@ -25,6 +26,7 @@ async function applyOrderInventory(c: any, order: any, actor: string) {
   const cfg = (await c.query("SELECT data FROM settings WHERE id=1")).rows[0]
     .data;
   if (!isModuleEnabled(cfg, "inventory")) return;
+  await consumeCatalogStock(c, order, actor);
   if (
     (
       await c.query(
@@ -50,7 +52,7 @@ async function applyOrderInventory(c: any, order: any, actor: string) {
   );
   const lots = (
     await c.query(
-      "SELECT * FROM inventory_lots WHERE remaining_kg>0 ORDER BY received_on,created_at,id FOR UPDATE",
+      "SELECT * FROM inventory_lots WHERE remaining_kg>0 AND stock_unit='kg' ORDER BY received_on,created_at,id FOR UPDATE",
     )
   ).rows.map((l) => ({ ...l, remaining: Number(l.remaining_kg) }));
   const details: any[] = [];
@@ -109,6 +111,7 @@ async function applyOrderInventory(c: any, order: any, actor: string) {
 }
 export async function refundOrderInventory(c: any, order: any, actor: string) {
   if (order.status !== "confirmed") return;
+  await refundCatalogStock(c, order, actor);
   const effect = (
     await c.query(
       "SELECT * FROM inventory_order_effects WHERE order_id=$1 FOR UPDATE",
@@ -157,6 +160,105 @@ export async function consumeOrderInventory(c: any, order: any, actor: string) {
     await c.query(
       "INSERT INTO inventory_pending(order_id,reason,actor_id) VALUES($1,$2,$3) ON CONFLICT(order_id) DO UPDATE SET reason=excluded.reason",
       [order.id, e.message, actor],
+    );
+  }
+}
+
+async function consumeCatalogStock(c: any, order: any, actor: string) {
+  const lines = (
+    await c.query(
+      `SELECT i.product_id,i.quantity,i.name,s.unit stock_unit,s.quantity stock_quantity,s.measurement_unit FROM items i JOIN inventory_stock s ON s.product_id=i.product_id WHERE i.order_id=$1 ORDER BY s.unit FOR UPDATE OF s`,
+      [order.id],
+    )
+  ).rows;
+  for (const line of lines) {
+    if (
+      (
+        await c.query(
+          "SELECT 1 FROM inventory_product_effects WHERE order_id=$1 AND product_id=$2",
+          [order.id, line.product_id],
+        )
+      ).rowCount
+    )
+      continue;
+    const originalUnit = line.name.match(/\(([^()]*)\)$/)?.[1];
+    const normalizeUnit = (value: string) =>
+      ({ lb: "libra", pack: "empaque" })[value?.toLowerCase()] ||
+      value?.toLowerCase();
+    if (normalizeUnit(originalUnit) !== normalizeUnit(line.measurement_unit))
+      fail(
+        409,
+        `La unidad de ${line.name} cambió; revisa su inventario antes de conciliar`,
+      );
+    const quantity = Number(line.quantity),
+      available = Number(line.stock_quantity);
+    if (quantity > available)
+      fail(
+        409,
+        `Existencias insuficientes de ${line.name} (${line.measurement_unit}); registra la compra o revisa el conteo.`,
+      );
+    const lots = (
+      await c.query(
+        "SELECT * FROM inventory_lots WHERE stock_unit=$1 AND remaining_kg>0 ORDER BY received_on,created_at,id FOR UPDATE",
+        [line.stock_unit],
+      )
+    ).rows;
+    let remaining = quantity;
+    const details = [];
+    for (const lot of lots) {
+      const take = Math.min(remaining, Number(lot.remaining_kg));
+      if (take > 0) {
+        await c.query(
+          "UPDATE inventory_lots SET remaining_kg=remaining_kg-$2 WHERE id=$1",
+          [lot.id, take],
+        );
+        details.push({ lotId: lot.id, quantity: take });
+        remaining = Math.round((remaining - take) * 1000) / 1000;
+      }
+      if (!remaining) break;
+    }
+    if (remaining > 0) fail(409, `Revisa los ingresos de ${line.name}`);
+    const balance = Math.round((available - quantity) * 1000) / 1000;
+    await c.query("UPDATE inventory_stock SET quantity=$2 WHERE unit=$1", [
+      line.stock_unit,
+      balance,
+    ]);
+    await c.query(
+      "INSERT INTO inventory_product_effects(order_id,product_id,quantity,details) VALUES($1,$2,$3,$4)",
+      [order.id, line.product_id, quantity, JSON.stringify(details)],
+    );
+    await c.query(
+      "INSERT INTO inventory_movements(id,kind,unit,quantity,occurred_on,notes,actor_id,balance_after,order_id) VALUES($1,'order',$2,$3,(now() AT TIME ZONE 'America/Bogota')::date,'Consumo al aceptar pedido',$4,$5,$6)",
+      [randomUUID(), line.stock_unit, -quantity, actor, balance, order.id],
+    );
+  }
+}
+async function refundCatalogStock(c: any, order: any, actor: string) {
+  const effects = (
+    await c.query(
+      "SELECT e.*,s.unit stock_unit FROM inventory_product_effects e JOIN inventory_stock s ON s.product_id=e.product_id WHERE e.order_id=$1 AND NOT e.refunded ORDER BY s.unit FOR UPDATE OF s,e",
+      [order.id],
+    )
+  ).rows;
+  for (const e of effects) {
+    for (const detail of e.details)
+      await c.query(
+        "UPDATE inventory_lots SET remaining_kg=remaining_kg+$2 WHERE id=$1",
+        [detail.lotId, detail.quantity],
+      );
+    const balance = (
+      await c.query(
+        "UPDATE inventory_stock SET quantity=quantity+$2 WHERE unit=$1 RETURNING quantity",
+        [e.stock_unit, e.quantity],
+      )
+    ).rows[0].quantity;
+    await c.query(
+      "UPDATE inventory_product_effects SET refunded=true WHERE order_id=$1 AND product_id=$2",
+      [order.id, e.product_id],
+    );
+    await c.query(
+      "INSERT INTO inventory_movements(id,kind,unit,quantity,occurred_on,notes,actor_id,balance_after,order_id) VALUES($1,'reversal',$2,$3,(now() AT TIME ZONE 'America/Bogota')::date,'Reposición por cancelación antes de preparar',$4,$5,$6)",
+      [randomUUID(), e.stock_unit, e.quantity, actor, balance, order.id],
     );
   }
 }

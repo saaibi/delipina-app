@@ -33,6 +33,7 @@ export const operationalTables = [
   "inventory_movements",
   "inventory_lots",
   "inventory_order_effects",
+  "inventory_product_effects",
   "inventory_pending",
 ];
 const table = (name: string) => `${schemaIdentifier(databaseSchema)}."${name}"`;

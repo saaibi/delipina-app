@@ -25,6 +25,10 @@ const maturities = { verde: "Verde", en_punto: "En punto", madura: "Madura" },
     reversal: "Reposición por cancelación",
     lot: "Rendimientos de compra",
   };
+const weightFactor = (unit: string) =>
+  ({ kg: 1, libra: 0.5, lb: 0.5, arroba: 12.5 })[unit?.toLowerCase()] || 1;
+const lossOf = (raw: number, output: number, unit: string) =>
+  Math.max(0, 1 - (Number(output) * weightFactor(unit)) / Number(raw));
 const qty = (n: any) =>
   Number(n).toLocaleString("es-CO", { maximumFractionDigits: 3 });
 function Maturity({ value, onChange }: any) {
@@ -71,6 +75,7 @@ export function InventoryView({ money }: any) {
     [page, P] = useState(0),
     [supplier, SUP] = useState(""),
     [kind, K] = useState(""),
+    [historyProduct, HP] = useState(""),
     [history, H] = useState({ rows: [], total: 0 });
   const load = async () => {
     try {
@@ -89,7 +94,7 @@ export function InventoryView({ money }: any) {
   useEffect(() => {
     let live = true;
     cached(
-      `/inventory/movements?page=${page}&pageSize=10&supplierId=${supplier}&kind=${kind}`,
+      `/inventory/movements?page=${page}&pageSize=10&supplierId=${supplier}&kind=${kind}&productId=${historyProduct}`,
     )
       .then((r) => {
         if (live) H(r);
@@ -100,7 +105,7 @@ export function InventoryView({ money }: any) {
     return () => {
       live = false;
     };
-  }, [page, supplier, kind, revision]);
+  }, [page, supplier, kind, historyProduct, revision]);
   const done = async () => {
     M(null);
     MSG("Inventario actualizado");
@@ -153,11 +158,61 @@ export function InventoryView({ money }: any) {
       </div>
       {!data.rules.some((r) => r.active) && (
         <Alert severity="info">
-          Configura los rendimientos de las presentaciones de piña para llevar
-          el descuento interno de los pedidos. No configures panela o azúcar:
-          este inventario controla únicamente piña entera.
+          Configura primero la merma de la piña por presentación y madurez. Para
+          otros productos, registra una compra en su unidad de catálogo para
+          activar el control de existencias.
         </Alert>
       )}
+      <section className="panel">
+        <h2>Productos del catálogo</h2>
+        <p>
+          Existencias independientes por presentación y unidad. El primer
+          ingreso activa el descuento al aceptar pedidos; los productos sin
+          control no afectan el pedido.
+        </p>
+        <TableContainer>
+          <Table size="small">
+            <TableHead>
+              <TableRow>
+                {[
+                  "Producto y presentación",
+                  "Unidad",
+                  "Disponible",
+                  "Control",
+                ].map((t) => (
+                  <TableCell key={t}>{t}</TableCell>
+                ))}
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {(data.catalogStock || []).map((p) => (
+                <TableRow key={p.product_id}>
+                  <TableCell>
+                    {p.product_name} · {p.name}
+                  </TableCell>
+                  <TableCell>{p.measurement_unit}</TableCell>
+                  <TableCell>{qty(p.quantity)}</TableCell>
+                  <TableCell>
+                    <Chip
+                      size="small"
+                      label={
+                        p.tracked
+                          ? "Activo"
+                          : data.rules.some(
+                                (r) =>
+                                  r.product_id === p.product_id && r.active,
+                              )
+                            ? "Piña entera"
+                            : "Sin ingresos"
+                      }
+                    />
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </TableContainer>
+      </section>
       {data.pending.length > 0 && (
         <section className="panel">
           <h2>Pedidos por conciliar</h2>
@@ -193,7 +248,7 @@ export function InventoryView({ money }: any) {
       <Tabs value={tab} onChange={(_, v) => TAB(v)}>
         <Tab value="stock" label="Compras disponibles" />
         <Tab value="history" label="Movimientos" />
-        <Tab value="rules" label="Rendimientos" />
+        <Tab value="rules" label="Merma de piña" />
       </Tabs>
       {tab === "stock" && (
         <section className="panel">
@@ -247,16 +302,13 @@ export function InventoryView({ money }: any) {
       )}
       {tab === "rules" && (
         <section className="panel">
-          <h2>Rendimientos sugeridos para nuevas compras</h2>
+          <h2>Merma por presentación y madurez</h2>
           <p>
-            Indica kilos de piña entera y la cantidad que obtienes en la unidad
-            de venta elegida. Se copian al registrar una compra y se pueden
-            ajustar allí. Cambiar estas sugerencias no cambia compras ni pedidos
-            anteriores.
+            Define cuántos kilos se pierden de cada kilo de piña entera
+            recibido. La compra carga esos valores según la madurez seleccionada
+            y permite ajustarlos. Los ingresos anteriores conservan su cálculo.
           </p>
-          <Button onClick={() => M({ kind: "rule" })}>
-            Configurar rendimiento
-          </Button>
+          <Button onClick={() => M({ kind: "rule" })}>Configurar merma</Button>
           <TableContainer>
             <Table size="small">
               <TableHead>
@@ -264,8 +316,8 @@ export function InventoryView({ money }: any) {
                   {[
                     "Presentación",
                     "Madurez",
-                    "Piña entera",
-                    "Cantidad obtenida",
+                    "Merma por kg recibido",
+                    "Rendimiento",
                     "Acción",
                   ].map((t) => (
                     <TableCell key={t}>{t}</TableCell>
@@ -279,7 +331,9 @@ export function InventoryView({ money }: any) {
                       {r.product_name || r.name} · {r.name} ({r.unit})
                     </TableCell>
                     <TableCell>{maturities[r.maturity]}</TableCell>
-                    <TableCell>{qty(r.raw_kg)} kg</TableCell>
+                    <TableCell>
+                      {qty(lossOf(r.raw_kg, r.output_quantity, r.unit))} kg
+                    </TableCell>
                     <TableCell>
                       {qty(r.output_quantity)} {r.unit}
                     </TableCell>
@@ -301,6 +355,24 @@ export function InventoryView({ money }: any) {
       {tab === "history" && (
         <section className="panel">
           <div className="inventory-filters">
+            <Select
+              label="Producto"
+              required={false}
+              value={historyProduct}
+              onChange={(e) => {
+                HP(e.target.value);
+                P(0);
+              }}
+            >
+              <option value="">Todos</option>
+              {(data.catalogStock || [])
+                .filter((p) => p.tracked)
+                .map((p) => (
+                  <option key={p.product_id} value={p.product_id}>
+                    {p.product_name} · {p.name} ({p.measurement_unit})
+                  </option>
+                ))}
+            </Select>
             <Select
               label="Proveedor"
               required={false}
@@ -342,9 +414,10 @@ export function InventoryView({ money }: any) {
                     "Fecha",
                     "Tipo",
                     "Proveedor",
-                    "Cantidad kg",
+                    "Producto",
+                    "Cantidad",
                     "Compra COP",
-                    "Saldo kg",
+                    "Saldo",
                     "Observaciones",
                     "Registrado por",
                   ].map((t) => (
@@ -358,11 +431,16 @@ export function InventoryView({ money }: any) {
                     <TableCell>{String(m.occurred_on).slice(0, 10)}</TableCell>
                     <TableCell>{kinds[m.kind]}</TableCell>
                     <TableCell>{m.supplier || "—"}</TableCell>
-                    <TableCell>{qty(m.quantity)}</TableCell>
+                    <TableCell>{m.product_name || "Piña entera"}</TableCell>
+                    <TableCell>
+                      {qty(m.quantity)} {m.measurement_unit}
+                    </TableCell>
                     <TableCell>
                       {m.total_cost === null ? "—" : money(m.total_cost)}
                     </TableCell>
-                    <TableCell>{qty(m.balance_after)}</TableCell>
+                    <TableCell>
+                      {qty(m.balance_after)} {m.measurement_unit}
+                    </TableCell>
                     <TableCell>{m.notes}</TableCell>
                     <TableCell>{m.actor}</TableCell>
                   </TableRow>
@@ -389,9 +467,7 @@ export function InventoryView({ money }: any) {
       )}
       {modal && (
         <Modal
-          title={
-            modal.kind === "rule" ? "Configurar rendimiento" : kinds[modal.kind]
-          }
+          title={modal.kind === "rule" ? "Configurar merma" : kinds[modal.kind]}
           onClose={() => M(null)}
         >
           {modal.kind === "rule" ? (
@@ -429,8 +505,7 @@ function RuleForm({ data, initial, onSaved }: any) {
               productId: product,
               maturity,
               rawUnit: "kg",
-              rawQuantity: Number(f.get("raw")),
-              outputQuantity: Number(f.get("output")),
+              lossKgPerKg: Number(f.get("loss")),
               active: true,
             },
           });
@@ -450,8 +525,10 @@ function RuleForm({ data, initial, onSaved }: any) {
       >
         <option value="">Seleccionar</option>
         {data.products
-          .filter((p) =>
-            ["kg", "libra", "lb", "arroba"].includes(p.unit.toLowerCase()),
+          .filter(
+            (p) =>
+              !p.stock_tracked &&
+              ["kg", "libra", "lb", "arroba"].includes(p.unit.toLowerCase()),
           )
           .map((p) => (
             <option key={p.id} value={p.id}>
@@ -461,23 +538,28 @@ function RuleForm({ data, initial, onSaved }: any) {
       </Select>
       <Maturity value={maturity} onChange={M} />
       <Field
-        label="Piña entera necesaria (kg)"
+        key={product + maturity}
+        label="Merma por kilo de piña entera (kg)"
         type="number"
-        min="0.001"
+        min="0"
+        max="0.999"
         step="0.001"
-        name="raw"
-        defaultValue={initial?.raw_kg}
+        name="loss"
+        defaultValue={(() => {
+          const preset = data.rules.find(
+            (r) => r.product_id === product && r.maturity === maturity,
+          );
+          return preset
+            ? lossOf(preset.raw_kg, preset.output_quantity, selected?.unit)
+            : undefined;
+        })()}
       />
-      <Field
-        label={`Cantidad obtenida (${selected?.unit || "unidad de venta"})`}
-        name="output"
-        type="number"
-        min="0.001"
-        step="0.001"
-        defaultValue={initial?.output_quantity}
-      />
+      <p>
+        0 significa sin pérdida. Por ejemplo, 0,2 kg de merma dejan 0,8 kg
+        aprovechables por kilo recibido.
+      </p>
       <Button type="submit" disabled={busy}>
-        Guardar rendimiento
+        Guardar merma
       </Button>
     </form>
   );
@@ -486,6 +568,7 @@ function MovementForm({ data, initialKind, initialLot, onSaved }: any) {
   const [kind, K] = useState(initialKind),
     [maturity, M] = useState(initialLot?.maturity || "en_punto"),
     [supplier, S] = useState(""),
+    [catalogId, CI] = useState(""),
     [yields, Y] = useState<any[]>([]),
     [error, E] = useState(""),
     [busy, B] = useState(false),
@@ -509,6 +592,7 @@ function MovementForm({ data, initialKind, initialLot, onSaved }: any) {
       ),
     [maturity],
   );
+  const selectedCatalog = data.products.find((p) => p.id === catalogId);
   const today = new Date().toLocaleDateString("en-CA", {
     timeZone: "America/Bogota",
   });
@@ -533,7 +617,8 @@ function MovementForm({ data, initialKind, initialLot, onSaved }: any) {
             headers: { "Idempotency-Key": key.current },
             body: {
               kind,
-              unit: "kg",
+              productId: catalogId || undefined,
+              unit: selectedCatalog?.unit || "kg",
               quantity: Number(f.get("quantity")),
               totalCost:
                 kind === "purchase"
@@ -545,7 +630,7 @@ function MovementForm({ data, initialKind, initialLot, onSaved }: any) {
               date: f.get("date"),
               notes: f.get("notes"),
               yields:
-                kind === "purchase" || kind === "adjustment"
+                !catalogId && (kind === "purchase" || kind === "adjustment")
                   ? yields
                   : undefined,
             },
@@ -570,16 +655,35 @@ function MovementForm({ data, initialKind, initialLot, onSaved }: any) {
         </Select>
       )}
       {kind !== "lot" && (
+        <Select
+          label="Producto a registrar"
+          value={catalogId}
+          onChange={(e) => CI(e.target.value)}
+          required={false}
+        >
+          <option value="">Piña entera · materia prima (kg)</option>
+          {data.products
+            .filter(
+              (p) => !data.rules.some((r) => r.product_id === p.id && r.active),
+            )
+            .map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.product_name} · {p.name} ({p.unit})
+              </option>
+            ))}
+        </Select>
+      )}
+      {kind !== "lot" && (
         <Field
           label={
             kind === "adjustment"
-              ? "Kilos reales contados"
-              : "Cantidad de piña entera (kg)"
+              ? `Conteo real (${selectedCatalog?.unit || "kg"})`
+              : `Cantidad recibida (${selectedCatalog?.unit || "kg de piña entera"})`
           }
           name="quantity"
           type="number"
           min={kind === "adjustment" ? "0" : "0.001"}
-          step="0.001"
+          step={catalogId && !selectedCatalog?.allows_fraction ? "1" : "0.001"}
         />
       )}
       {kind === "purchase" && (
@@ -609,10 +713,10 @@ function MovementForm({ data, initialKind, initialLot, onSaved }: any) {
           />
         </>
       )}
-      {["purchase", "adjustment", "lot"].includes(kind) && (
+      {!catalogId && ["purchase", "adjustment", "lot"].includes(kind) && (
         <>
           <Maturity value={maturity} onChange={M} />
-          <h3>Rendimientos de este ingreso</h3>
+          <h3>Merma de este ingreso</h3>
           <p>
             Se guardan con la compra. Si no los tienes, podrás recibir la piña;
             el descuento de los pedidos quedará pendiente de conciliación hasta
@@ -626,33 +730,45 @@ function MovementForm({ data, initialKind, initialLot, onSaved }: any) {
                   {p?.product_name || p?.name} · {p?.name} ({p?.unit})
                 </strong>
                 <Field
-                  label="Piña entera (kg)"
+                  label="Merma por kg recibido (kg)"
                   type="number"
-                  min="0.001"
+                  min="0"
+                  max="0.999"
                   step="0.001"
-                  value={r.rawQuantity}
+                  value={
+                    r.rawQuantity && r.outputQuantity
+                      ? Number(
+                          lossOf(
+                            r.rawQuantity,
+                            r.outputQuantity,
+                            p?.unit,
+                          ).toFixed(6),
+                        )
+                      : ""
+                  }
                   onChange={(e) =>
                     Y(
                       yields.map((v, i) =>
-                        i === n ? { ...v, rawQuantity: e.target.value } : v,
+                        i === n
+                          ? {
+                              ...v,
+                              rawQuantity: 1,
+                              outputQuantity:
+                                e.target.value === ""
+                                  ? ""
+                                  : (1 - Number(e.target.value)) /
+                                    weightFactor(p?.unit),
+                            }
+                          : v,
                       ),
                     )
                   }
                 />
-                <Field
-                  label={`Cantidad obtenida (${p?.unit})`}
-                  type="number"
-                  min="0.001"
-                  step="0.001"
-                  value={r.outputQuantity}
-                  onChange={(e) =>
-                    Y(
-                      yields.map((v, i) =>
-                        i === n ? { ...v, outputQuantity: e.target.value } : v,
-                      ),
-                    )
-                  }
-                />
+                <small>
+                  {r.rawQuantity && r.outputQuantity
+                    ? `${qty((Number(r.outputQuantity) * weightFactor(p?.unit)) / Number(r.rawQuantity))} kg aprovechables por kg recibido`
+                    : "Configura primero la merma"}
+                </small>
                 <Button
                   className="danger"
                   onClick={() => Y(yields.filter((_, i) => i !== n))}
@@ -682,6 +798,7 @@ function MovementForm({ data, initialKind, initialLot, onSaved }: any) {
             {data.products
               .filter(
                 (p) =>
+                  !p.stock_tracked &&
                   !yields.some((r) => r.productId === p.id) &&
                   ["kg", "libra", "lb", "arroba"].includes(
                     p.unit.toLowerCase(),

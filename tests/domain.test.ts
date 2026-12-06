@@ -1303,3 +1303,35 @@ test('Compras por proveedor, madurez y rendimiento interno sin alterar la creaci
  await pool.query("INSERT INTO users(id,email,name,role,permissions) VALUES($1,'stockstaff@demo.test','Inventario personalizado','custom','[\"inventory\"]')",[randomUUID()]);await login('stockstaff');assert.equal((await call('stockstaff','get','/inventory')).status,200);assert.equal((await call('stockstaff','get','/payments')).status,403);assert.equal((await call('stockstaff','put','/settings/modules',{enabledModules:{inventory:false}})).status,403);
  assert.equal((await call('admin','put','/settings/modules',{enabledModules:{inventory:false}})).status,200);assert.equal((await call('stockstaff','get','/inventory')).status,403);
 });
+
+test('Inventario de catálogo separado, descuento idempotente, cancelación y conciliación sin frenar pedidos',async()=>{
+ assert.equal((await call('admin','put','/settings/modules',{enabledModules:{inventory:true}})).status,200);
+ const group=await call('admin','post','/product-groups',{name:'Panela inventario directo',presentations:[{label:'Tradicional',units:[{unit:'Caja',price:30000},{unit:'kg',price:10000}]}]});assert.equal(group.status,200);
+ const variants=(await call('admin','get',`/product-groups/${group.body.id}`)).body.variants,box=variants.find(p=>p.unit==='Caja'),kg=variants.find(p=>p.unit==='kg');
+ const balance=async(id)=>Number((await call('admin','get','/inventory')).body.catalogStock.find(p=>p.product_id===id).quantity);
+ const rawBefore=Number((await call('admin','get','/inventory')).body.stock[0].quantity);
+ const purchase={kind:'purchase',productId:box.id,unit:'Caja',quantity:10,totalCost:100000,supplierName:'Proveedor panela',notes:'Prueba'};
+ const key=randomUUID(),received=await call('admin','post','/inventory/movements',purchase,key);assert.equal(received.status,200,JSON.stringify(received.body));assert.equal((await call('admin','post','/inventory/movements',purchase,key)).body.id,received.body.id);assert.equal(await balance(box.id),10);assert.equal(await balance(kg.id),0);
+ assert.equal((await call('admin','post','/inventory/movements',{...purchase,unit:'kg'},randomUUID())).status,400);
+ assert.equal((await call('admin','post','/inventory/movements',{...purchase,quantity:1.5},randomUUID())).status,400);
+ const make=async(qty)=>{const r=await call('client','post','/orders',{...body,credit:false,paymentMethod:'online',items:[{productId:box.id,quantity:qty}]},randomUUID());assert.equal(r.status,200,JSON.stringify(r.body));return r.body;};
+ const first=await make(3);assert.equal(await balance(box.id),10);
+ assert.equal((await call('admin','post',`/orders/${first.id}/action`,{action:'confirm'})).status,200);assert.equal(await balance(box.id),7);
+ assert.equal((await call('admin','post','/inventory/reconcile',{orderId:first.id})).status,200);assert.equal(await balance(box.id),7);
+ assert.equal((await call('admin','post',`/orders/${first.id}/action`,{action:'cancel',reason:'Antes de preparar'})).status,200);assert.equal(await balance(box.id),10);
+ const shortage=await make(12);assert.equal((await call('admin','post',`/orders/${shortage.id}/action`,{action:'confirm'})).status,200);assert.equal(await balance(box.id),10);assert.ok((await call('admin','get','/inventory')).body.pending.some(p=>p.order_id===shortage.id));
+ assert.equal((await call('admin','post','/inventory/movements',{...purchase,quantity:5},randomUUID())).status,200);
+ assert.equal((await call('admin','post','/inventory/reconcile',{orderId:shortage.id})).status,200);assert.equal(await balance(box.id),3);
+ assert.equal(Number((await call('admin','get','/inventory')).body.stock[0].quantity),rawBefore);
+ const history=await call('admin','get',`/inventory/movements?productId=${box.id}&pageSize=100`);assert.equal(history.status,200,JSON.stringify(history.body));assert.equal(history.body.total,5);assert.ok(history.body.rows.every(r=>r.measurement_unit==='Caja'&&r.product_name.includes('Panela')));
+ assert.equal((await call('admin','post','/inventory/movements',{kind:'waste',productId:box.id,unit:'Caja',quantity:1,notes:'Caja dañada'},randomUUID())).status,200);assert.equal(await balance(box.id),2);
+ assert.equal((await call('admin','put','/inventory/rules',{productId:kg.id,maturity:'madura',lossKgPerKg:0.2,active:true})).status,200);
+ const rule=(await call('admin','get','/inventory')).body.rules.find(r=>r.product_id===kg.id);assert.equal(Number(rule.raw_kg),1);assert.equal(Number(rule.output_quantity),0.8);
+ assert.equal((await call('admin','post','/inventory/movements',{...purchase,productId:kg.id,unit:'kg'},randomUUID())).status,409);
+ assert.equal((await call('admin','put','/inventory/rules',{productId:kg.id,maturity:'madura',lossKgPerKg:1,active:true})).status,400);
+ const raw=await call('admin','post','/inventory/movements',{kind:'purchase',unit:'kg',quantity:5,totalCost:100000,supplierName:'Proveedor fruta',maturity:'madura'},randomUUID());assert.equal(raw.status,200,JSON.stringify(raw.body));
+ const lot=(await pool.query('SELECT yields FROM inventory_lots WHERE id=$1',[raw.body.id])).rows[0];assert.equal(Number(lot.yields.find(r=>r.product_id===kg.id).output_quantity),0.8);
+ await call('admin','put','/inventory/rules',{productId:kg.id,maturity:'madura',lossKgPerKg:0.1,active:true});
+ assert.equal(Number((await pool.query('SELECT yields FROM inventory_lots WHERE id=$1',[raw.body.id])).rows[0].yields.find(r=>r.product_id===kg.id).output_quantity),0.8);
+ await call('admin','put','/settings/modules',{enabledModules:{inventory:false}});
+});
