@@ -167,7 +167,7 @@ export async function consumeOrderInventory(c: any, order: any, actor: string) {
 async function consumeCatalogStock(c: any, order: any, actor: string) {
   const lines = (
     await c.query(
-      `SELECT i.product_id,i.quantity,i.name,s.unit stock_unit,s.quantity stock_quantity,s.measurement_unit FROM items i JOIN inventory_stock s ON s.product_id=i.product_id WHERE i.order_id=$1 ORDER BY s.unit FOR UPDATE OF s`,
+      `SELECT i.product_id,i.quantity,i.name,s.unit stock_unit,s.catalog_product_id,s.measurement_unit,e.unit equivalent_unit,e.kg_per_unit FROM items i JOIN products p ON p.id=i.product_id JOIN inventory_stock s ON (s.catalog_product_id=p.catalog_product_id AND s.unit<>'kg') OR (s.product_id=i.product_id AND NOT EXISTS(SELECT 1 FROM inventory_stock grouped WHERE grouped.catalog_product_id=p.catalog_product_id)) LEFT JOIN inventory_equivalences e ON e.product_id=i.product_id WHERE i.order_id=$1 ORDER BY s.unit,i.product_id FOR UPDATE OF s`,
       [order.id],
     )
   ).rows;
@@ -185,13 +185,32 @@ async function consumeCatalogStock(c: any, order: any, actor: string) {
     const normalizeUnit = (value: string) =>
       ({ lb: "libra", pack: "empaque" })[value?.toLowerCase()] ||
       value?.toLowerCase();
-    if (normalizeUnit(originalUnit) !== normalizeUnit(line.measurement_unit))
-      fail(
-        409,
-        `La unidad de ${line.name} cambió; revisa su inventario antes de conciliar`,
-      );
-    const quantity = Number(line.quantity),
-      available = Number(line.stock_quantity);
+    let factor = 1;
+    if (line.catalog_product_id) {
+      factor =
+        { kg: 1, libra: 0.5, arroba: 12.5 }[normalizeUnit(originalUnit)] ||
+        (normalizeUnit(line.equivalent_unit) === normalizeUnit(originalUnit)
+          ? Number(line.kg_per_unit)
+          : 0);
+      if (!factor)
+        fail(
+          409,
+          `Configura en inventario cuántos kilos contiene ${line.name}; el pedido conserva su estado`,
+        );
+    } else if (
+      normalizeUnit(originalUnit) !== normalizeUnit(line.measurement_unit)
+    )
+      fail(409, `La unidad de ${line.name} cambió; revisa su inventario`);
+    const quantity =
+      Math.ceil(Number(line.quantity) * factor * 1000 - 1e-8) / 1000;
+    const available = Number(
+      (
+        await c.query(
+          "SELECT quantity FROM inventory_stock WHERE unit=$1 FOR UPDATE",
+          [line.stock_unit],
+        )
+      ).rows[0].quantity,
+    );
     if (quantity > available)
       fail(
         409,
@@ -224,8 +243,14 @@ async function consumeCatalogStock(c: any, order: any, actor: string) {
       balance,
     ]);
     await c.query(
-      "INSERT INTO inventory_product_effects(order_id,product_id,quantity,details) VALUES($1,$2,$3,$4)",
-      [order.id, line.product_id, quantity, JSON.stringify(details)],
+      "INSERT INTO inventory_product_effects(order_id,product_id,quantity,details,stock_unit) VALUES($1,$2,$3,$4,$5)",
+      [
+        order.id,
+        line.product_id,
+        quantity,
+        JSON.stringify(details),
+        line.stock_unit,
+      ],
     );
     await c.query(
       "INSERT INTO inventory_movements(id,kind,unit,quantity,occurred_on,notes,actor_id,balance_after,order_id) VALUES($1,'order',$2,$3,(now() AT TIME ZONE 'America/Bogota')::date,'Consumo al aceptar pedido',$4,$5,$6)",
@@ -236,7 +261,7 @@ async function consumeCatalogStock(c: any, order: any, actor: string) {
 async function refundCatalogStock(c: any, order: any, actor: string) {
   const effects = (
     await c.query(
-      "SELECT e.*,s.unit stock_unit FROM inventory_product_effects e JOIN inventory_stock s ON s.product_id=e.product_id WHERE e.order_id=$1 AND NOT e.refunded ORDER BY s.unit FOR UPDATE OF s,e",
+      "SELECT e.*,s.unit stock_unit FROM inventory_product_effects e JOIN inventory_stock s ON s.unit=COALESCE(e.stock_unit,'product:'||e.product_id::text) WHERE e.order_id=$1 AND NOT e.refunded ORDER BY s.unit FOR UPDATE OF s,e",
       [order.id],
     )
   ).rows;

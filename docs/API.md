@@ -105,3 +105,13 @@ Los pedidos incluyen `delivery_group`, una clave opaca del cliente y dirección 
 `POST /api/inventory/movements` admite `productId` opcional para producto de catálogo. Sin él conserva el contrato anterior de piña entera. Con él, `unit` debe coincidir con la unidad de la presentación; registra compra, salida, merma o conteo separados de la piña. Mantiene permisos e idempotencia. No permite controlar directamente una presentación que tiene rendimiento activo de materia prima. El primer ingreso activa su descuento interno al confirmar pedidos; faltantes generan conciliación sin bloquear pedidos. Se revierte solo al cancelar antes de preparar, una sola vez. Movimientos incluyen `product_name` y `measurement_unit`, filtro opcional `productId`.
 
 `PUT /api/inventory/rules` admite `lossKgPerKg` entre 0 inclusive y 1 exclusivo para una presentación de peso y madurez. Significa kilos perdidos por cada kilo de piña entera recibido. Convierte la unidad de venta a kg y guarda `raw_kg=1`, `output_quantity=(1-merma)/factorUnidad`. Conserva el contrato de rendimiento anterior y la copia inmutable por ingreso. No aplica sobre productos con inventario directo activado. No se inventan mermas predeterminadas.
+
+### Saldo unificado por producto (actualización)
+
+La interfaz usa `catalogGroups` de `GET /api/inventory`: una fila por producto activo de `catalog_products`, incluso los nuevos y sin compras. El saldo se expresa en kg. `catalogStock` y `productId` se conservan para compatibilidad histórica.
+
+Para registrar compras, salidas o conteos se envía `catalogProductId`, `unit: "kg"` y cantidad pesada. La compra de piña solo solicita madurez y copia automáticamente las reglas configuradas; no admite sobrescribirlas desde este flujo. `lossKgPerKg` configura todas las unidades de peso de una misma presentación y madurez, conservando cada ingreso anterior.
+
+Los pedidos convierten kg, libra (0,5 kg) y arroba (12,5 kg) al mismo saldo del producto. `PUT /api/inventory/equivalences` admite `{productId,kgPerUnit}` para cajas u otras unidades, con permisos de inventario. Sin equivalencia, el pedido mantiene su estado y queda por conciliar. No se inventan pesos. Efectos y devoluciones guardan la reserva utilizada.
+
+La migración 031 conserva movimientos originales y consolida los saldos y lotes antiguos con unidad de peso conocida. Los ingresos antiguos en caja o unidad sin equivalencia se conservan como `legacyStock`, con advertencia para pesar y conciliar; no se mezclan con kilos. Los respaldos incluyen equivalencias y referencias de conversión.

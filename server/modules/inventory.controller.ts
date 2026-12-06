@@ -24,12 +24,12 @@ export class InventoryController {
     ).rows[0];
     const rules = (
       await pool.query(
-        "SELECT r.*,p.name,p.presentation,p.unit,g.name AS product_name FROM inventory_rules r JOIN products p ON p.id=r.product_id LEFT JOIN catalog_products g ON g.id=p.catalog_product_id ORDER BY p.name,p.presentation,p.unit",
+        "SELECT r.*,p.catalog_product_id,p.name,p.presentation,p.unit,g.name AS product_name FROM inventory_rules r JOIN products p ON p.id=r.product_id LEFT JOIN catalog_products g ON g.id=p.catalog_product_id ORDER BY p.name,p.presentation,p.unit",
       )
     ).rows;
     const products = (
       await pool.query(
-        "SELECT p.id,p.name,p.presentation,p.unit,p.allows_fraction,g.name AS product_name,EXISTS(SELECT 1 FROM inventory_stock s WHERE s.product_id=p.id) stock_tracked FROM products p LEFT JOIN catalog_products g ON g.id=p.catalog_product_id WHERE p.active ORDER BY g.name,p.name,p.unit",
+        "SELECT p.id,p.catalog_product_id,p.name,p.presentation,p.unit,p.allows_fraction,g.name AS product_name,EXISTS(SELECT 1 FROM inventory_stock s WHERE (s.product_id=p.id AND s.quantity>0) OR (s.catalog_product_id=p.catalog_product_id AND s.unit<>'kg')) stock_tracked FROM products p LEFT JOIN catalog_products g ON g.id=p.catalog_product_id WHERE p.active ORDER BY g.name,p.name,p.unit",
       )
     ).rows;
     const lots = (
@@ -43,6 +43,18 @@ export class InventoryController {
       )
     ).rows;
     return {
+      catalogGroups: (
+        await pool.query(
+          `SELECT g.id,g.name,'kg' measurement_unit,COALESCE(s.quantity,0) quantity,(s.unit IS NOT NULL) tracked,(s.unit='kg' OR lower(g.name) IN ('piña','pina')) raw FROM catalog_products g LEFT JOIN inventory_stock s ON s.catalog_product_id=g.id OR (s.unit='kg' AND s.catalog_product_id IS NULL AND lower(g.name) IN ('piña','pina')) WHERE g.active ORDER BY g.name`,
+        )
+      ).rows,
+      equivalences: (await pool.query("SELECT * FROM inventory_equivalences"))
+        .rows,
+      legacyStock: (
+        await pool.query(
+          "SELECT s.*,p.name,g.name product_name FROM inventory_stock s JOIN products p ON p.id=s.product_id LEFT JOIN catalog_products g ON g.id=p.catalog_product_id WHERE s.quantity>0",
+        )
+      ).rows,
       catalogStock: (
         await pool.query(
           `SELECT p.id product_id,p.name,p.presentation,COALESCE(s.measurement_unit,p.unit) measurement_unit,g.name product_name,COALESCE(s.quantity,0) quantity,(s.product_id IS NOT NULL) tracked FROM products p LEFT JOIN catalog_products g ON g.id=p.catalog_product_id LEFT JOIN inventory_stock s ON s.product_id=p.id WHERE p.active ORDER BY g.name,p.name,p.unit`,
@@ -90,17 +102,17 @@ export class InventoryController {
     )
       fail(400, "Tipo inválido");
     const where =
-      "($1::uuid IS NULL OR m.supplier_id=$1) AND ($2::text IS NULL OR m.kind=$2) AND ($5::text IS NULL OR m.unit='product:'||$5)";
+      "($1::uuid IS NULL OR m.supplier_id=$1) AND ($2::text IS NULL OR m.kind=$2) AND ($5::text IS NULL OR m.unit='product:'||$5 OR m.unit='catalog:'||$5 OR st.catalog_product_id::text=$5)";
     const rows = (
       await pool.query(
-        `SELECT m.*,s.name supplier,a.name actor,st.measurement_unit,COALESCE(g.name||' · ','')||p.name product_name FROM inventory_movements m JOIN inventory_stock st ON st.unit=m.unit LEFT JOIN products p ON p.id=st.product_id LEFT JOIN catalog_products g ON g.id=p.catalog_product_id LEFT JOIN inventory_suppliers s ON s.id=m.supplier_id JOIN users a ON a.id=m.actor_id WHERE ${where} ORDER BY m.occurred_on DESC,m.created_at DESC,m.id LIMIT $3 OFFSET $4`,
+        `SELECT m.*,s.name supplier,a.name actor,st.measurement_unit,COALESCE(cg.name,COALESCE(g.name||' · ','')||p.name) product_name FROM inventory_movements m JOIN inventory_stock st ON st.unit=m.unit LEFT JOIN catalog_products cg ON cg.id=st.catalog_product_id LEFT JOIN products p ON p.id=st.product_id LEFT JOIN catalog_products g ON g.id=p.catalog_product_id LEFT JOIN inventory_suppliers s ON s.id=m.supplier_id JOIN users a ON a.id=m.actor_id WHERE ${where} ORDER BY m.occurred_on DESC,m.created_at DESC,m.id LIMIT $3 OFFSET $4`,
         [supplier, kind, size, page * size, product],
       )
     ).rows;
     const total = Number(
       (
         await pool.query(
-          `SELECT count(*) n FROM inventory_movements m WHERE ${where.replaceAll("$5", "$3")}`,
+          `SELECT count(*) n FROM inventory_movements m JOIN inventory_stock st ON st.unit=m.unit WHERE ${where.replaceAll("$5", "$3")}`,
           [supplier, kind, product],
         )
       ).rows[0].n,
@@ -147,16 +159,18 @@ export class InventoryController {
       fail(400, "Rendimiento inválido");
     await tx(async (c) => {
       const p = (
-        await c.query("SELECT id,unit FROM products WHERE id=$1 FOR UPDATE", [
-          b.productId,
-        ])
+        await c.query(
+          "SELECT id,unit,presentation,catalog_product_id FROM products WHERE id=$1 FOR UPDATE",
+          [b.productId],
+        )
       ).rows[0];
       if (!p) fail(404, "Presentación no disponible");
       if (
         (
-          await c.query("SELECT 1 FROM inventory_stock WHERE product_id=$1", [
-            p.id,
-          ])
+          await c.query(
+            "SELECT 1 FROM inventory_stock WHERE (product_id=$1 AND quantity>0) OR (catalog_product_id=$2 AND unit<>'kg')",
+            [p.id, p.catalog_product_id],
+          )
         ).rowCount
       )
         fail(
@@ -171,17 +185,50 @@ export class InventoryController {
           400,
           "Configura el rendimiento en una presentación de peso (kg, libra o arroba)",
         );
-      await c.query(
-        "INSERT INTO inventory_rules(product_id,maturity,raw_kg,output_quantity,active) VALUES($1,$2,$3,$4,$5) ON CONFLICT(product_id,maturity) DO UPDATE SET raw_kg=excluded.raw_kg,output_quantity=excluded.output_quantity,active=excluded.active",
-        [
-          p.id,
-          b.maturity,
-          Number(b.rawQuantity),
-          Number(b.outputQuantity),
-          b.active,
-        ],
-      );
+      const variants =
+        b.lossKgPerKg !== undefined && p.catalog_product_id
+          ? (
+              await c.query(
+                "SELECT id,unit FROM products WHERE catalog_product_id=$1 AND presentation=$2 ORDER BY id",
+                [p.catalog_product_id, p.presentation],
+              )
+            ).rows.filter((v) =>
+              ["kg", "lb", "libra", "arroba"].includes(v.unit.toLowerCase()),
+            )
+          : [p];
+      for (const variant of variants)
+        await c.query(
+          "INSERT INTO inventory_rules(product_id,maturity,raw_kg,output_quantity,active) VALUES($1,$2,$3,$4,$5) ON CONFLICT(product_id,maturity) DO UPDATE SET raw_kg=excluded.raw_kg,output_quantity=excluded.output_quantity,active=excluded.active",
+          [
+            variant.id,
+            b.maturity,
+            Number(b.rawQuantity),
+            b.lossKgPerKg !== undefined
+              ? (1 - Number(b.lossKgPerKg)) /
+                unitFactors[variant.unit.toLowerCase()]
+              : Number(b.outputQuantity),
+            b.active,
+          ],
+        );
     });
+    await broadcast();
+    return { ok: true };
+  }
+  @Put("equivalences") @HttpCode(200) async equivalence(@Req() req: any) {
+    auth(req, ["admin"]);
+    const amount = Number(req.body.kgPerUnit);
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 1e6)
+      fail(400, "Indica kilos por unidad mayores que cero");
+    const p = (
+      await pool.query("SELECT id,unit FROM products WHERE id=$1 AND active", [
+        req.body.productId,
+      ])
+    ).rows[0];
+    if (!p) fail(404, "Presentación no disponible");
+    await pool.query(
+      "INSERT INTO inventory_equivalences(product_id,unit,kg_per_unit) VALUES($1,$2,$3) ON CONFLICT(product_id) DO UPDATE SET unit=excluded.unit,kg_per_unit=excluded.kg_per_unit",
+      [p.id, p.unit, amount],
+    );
     await broadcast();
     return { ok: true };
   }
@@ -272,6 +319,33 @@ export class InventoryController {
         if (prev.request_hash !== hash) fail(409, "Clave reutilizada");
         return prev.response;
       }
+      let catalogGroup: any = null;
+      if (b.catalogProductId) {
+        catalogGroup = (
+          await c.query(
+            "SELECT g.*,s.unit stock_unit FROM catalog_products g LEFT JOIN inventory_stock s ON s.catalog_product_id=g.id WHERE g.id=$1 AND g.active FOR UPDATE OF g",
+            [b.catalogProductId],
+          )
+        ).rows[0];
+        if (!catalogGroup) fail(404, "Producto de catálogo no disponible");
+        catalogGroup.raw =
+          catalogGroup.stock_unit === "kg" ||
+          ["piña", "pina"].includes(catalogGroup.name.toLowerCase());
+        if (
+          !catalogGroup.raw &&
+          (
+            await c.query(
+              "SELECT 1 FROM inventory_rules r JOIN products p ON p.id=r.product_id WHERE p.catalog_product_id=$1 AND r.active",
+              [catalogGroup.id],
+            )
+          ).rowCount
+        )
+          fail(
+            409,
+            "Este producto tiene rendimiento de materia prima; revisa su configuración",
+          );
+        if (b.unit !== "kg") fail(400, "Registra la compra en kilogramos");
+      }
       let catalogProduct: any = null;
       if (b.productId) {
         if (!/^[0-9a-f-]{36}$/i.test(b.productId))
@@ -303,7 +377,13 @@ export class InventoryController {
         fail(400, "Movimiento o unidad inválidos");
       const qty = Number(b.quantity),
         factor = 1,
-        unit = catalogProduct ? "product:" + catalogProduct.id : "kg";
+        unit = catalogGroup
+          ? catalogGroup.raw
+            ? "kg"
+            : "catalog:" + catalogGroup.id
+          : catalogProduct
+            ? "product:" + catalogProduct.id
+            : "kg";
       if (
         !Number.isFinite(qty) ||
         qty < 0 ||
@@ -355,9 +435,19 @@ export class InventoryController {
         if (!supplier) fail(400, "Selecciona o escribe un proveedor");
       }
       await c.query(
-        "INSERT INTO inventory_stock(unit,product_id,measurement_unit) VALUES($1,$2,$3) ON CONFLICT(unit) DO NOTHING",
-        [unit, catalogProduct?.id || null, catalogProduct?.unit || "kg"],
+        "INSERT INTO inventory_stock(unit,product_id,measurement_unit,catalog_product_id) VALUES($1,$2,$3,$4) ON CONFLICT(unit) DO NOTHING",
+        [
+          unit,
+          catalogProduct?.id || null,
+          catalogProduct?.unit || "kg",
+          catalogGroup?.id || null,
+        ],
       );
+      if (catalogGroup?.raw)
+        await c.query(
+          "UPDATE inventory_stock SET catalog_product_id=COALESCE(catalog_product_id,$1) WHERE unit='kg'",
+          [catalogGroup.id],
+        );
       if (
         catalogProduct &&
         (
@@ -417,10 +507,13 @@ export class InventoryController {
         let yields = (
           await c.query(
             "SELECT product_id,raw_kg,output_quantity FROM inventory_rules WHERE maturity=$1 AND active AND $2::boolean=false",
-            [maturity, !!catalogProduct],
+            [
+              maturity,
+              !!catalogProduct || !!(catalogGroup && !catalogGroup.raw),
+            ],
           )
         ).rows;
-        if (!catalogProduct && b.yields !== undefined) {
+        if (!catalogGroup && !catalogProduct && b.yields !== undefined) {
           if (
             !Array.isArray(b.yields) ||
             b.yields.length > 500 ||

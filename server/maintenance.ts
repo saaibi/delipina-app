@@ -30,6 +30,8 @@ export const operationalTables = [
   "inventory_suppliers",
   "inventory_stock",
   "inventory_rules",
+  "inventory_equivalences",
+  "inventory_legacy_weights",
   "inventory_movements",
   "inventory_lots",
   "inventory_order_effects",

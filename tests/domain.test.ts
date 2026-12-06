@@ -1335,3 +1335,31 @@ test('Inventario de catálogo separado, descuento idempotente, cancelación y co
  assert.equal(Number((await pool.query('SELECT yields FROM inventory_lots WHERE id=$1',[raw.body.id])).rows[0].yields.find(r=>r.product_id===kg.id).output_quantity),0.8);
  await call('admin','put','/settings/modules',{enabledModules:{inventory:false}});
 });
+
+test('Un saldo en kg por producto del catálogo, compra simple y descuento compartido de kilo, libra y arroba',async()=>{
+ await call('admin','put','/settings/modules',{enabledModules:{inventory:true}});
+ const group=await call('admin','post','/product-groups',{name:'Azúcar unificada',presentations:[{label:'Blanca',units:[{unit:'kg',price:10000},{unit:'lb',price:6000},{unit:'arroba',price:100000},{unit:'Caja',price:40000}]}]});assert.equal(group.status,200);
+ const variants=(await call('admin','get',`/product-groups/${group.body.id}`)).body.variants;
+ const kg=variants.find(v=>v.unit==='kg'),lb=variants.find(v=>v.unit==='lb'),ar=variants.find(v=>v.unit==='arroba'),box=variants.find(v=>v.unit==='Caja');
+ const summary=async()=> (await call('admin','get','/inventory')).body;
+ let rows=(await summary()).catalogGroups.filter(g=>g.id===group.body.id);assert.equal(rows.length,1);assert.equal(Number(rows[0].quantity),0);
+ const purchase={kind:'purchase',catalogProductId:group.body.id,unit:'kg',quantity:100,totalCost:100000,supplierName:'Proveedor azúcar'};
+ const key=randomUUID();assert.equal((await call('admin','post','/inventory/movements',purchase,key)).status,200);assert.equal((await call('admin','post','/inventory/movements',purchase,key)).status,200);
+ const balance=async()=>Number((await summary()).catalogGroups.find(g=>g.id===group.body.id).quantity);
+ assert.equal(await balance(),100);
+ const make=async(items)=>{const r=await call('client','post','/orders',{...body,credit:false,paymentMethod:'online',items},randomUUID());assert.equal(r.status,200,JSON.stringify(r.body));return r.body;};
+ const first=await make([{productId:kg.id,quantity:2},{productId:lb.id,quantity:4},{productId:ar.id,quantity:1}]);
+ assert.equal((await call('admin','post',`/orders/${first.id}/action`,{action:'confirm'})).status,200);assert.equal(await balance(),83.5);
+ await call('admin','post','/inventory/reconcile',{orderId:first.id});assert.equal(await balance(),83.5);
+ await call('admin','post',`/orders/${first.id}/action`,{action:'cancel',reason:'Reponer'});assert.equal(await balance(),100);
+ const boxed=await make([{productId:box.id,quantity:2}]);assert.equal((await call('admin','post',`/orders/${boxed.id}/action`,{action:'confirm'})).status,200);assert.equal(await balance(),100);assert.ok((await summary()).pending.some(p=>p.order_id===boxed.id));
+ assert.equal((await call('admin','put','/inventory/equivalences',{productId:box.id,kgPerUnit:5})).status,200);
+ await call('admin','post','/inventory/reconcile',{orderId:boxed.id});assert.equal(await balance(),90);
+ const history=await call('admin','get',`/inventory/movements?productId=${group.body.id}`);assert.equal(history.status,200,JSON.stringify(history.body));assert.ok(history.body.total>=4);
+ const pineapple=await call('admin','post','/product-groups',{name:'Piña merma agrupada',presentations:[{label:'Picada',units:[{unit:'kg',price:10000},{unit:'lb',price:5000},{unit:'arroba',price:100000}]}]});
+ const pv=(await call('admin','get',`/product-groups/${pineapple.body.id}`)).body.variants;
+ const pk=pv.find(v=>v.unit==='kg');assert.equal((await call('admin','put','/inventory/rules',{productId:pk.id,maturity:'verde',lossKgPerKg:0.2,active:true})).status,200);
+ const rules=(await summary()).rules.filter(r=>r.catalog_product_id===pineapple.body.id);assert.equal(rules.length,3);assert.equal(Number(rules.find(r=>r.unit==='lb').output_quantity),1.6);
+ const newProduct=await call('admin','post','/product-groups',{name:'Producto nuevo automático',presentations:[{label:'Natural',units:[{unit:'kg',price:100}]}]});assert.equal((await summary()).catalogGroups.filter(g=>g.id===newProduct.body.id).length,1);
+ await call('admin','put','/settings/modules',{enabledModules:{inventory:false}});
+});
