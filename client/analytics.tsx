@@ -1,3 +1,4 @@
+import { AnalyticsMap } from "./analytics-map";
 import { PeriodPicker, periodDates } from "./period-picker";
 import React, { useEffect, useRef, useState } from "react";
 import Alert from "@mui/material/Alert";
@@ -11,7 +12,7 @@ function loadCharts() {
     const draw = () => {
       const g = (window as any).google;
       g.charts.load("current", {
-        packages: ["corechart", "geochart"],
+        packages: ["corechart"],
         language: "es",
       });
       g.charts.setOnLoadCallback(() => resolve(g));
@@ -223,38 +224,10 @@ export function AnalyticsView({ money, labels, closings }: any) {
                   : []),
               ]}
             />
-            <Chart
-              title="Pedidos aceptados por ciudad"
-              type="GeoChart"
-              description="Vista general de Colombia. El tamaño indica pedidos y el color su valor aceptado."
-              options={{
-                region: "CO",
-                displayMode: "markers",
-                magnifyingGlass: { enable: true, zoomFactor: 20 },
-                colorAxis: { colors: ["#b9d7aa", "#16402e"] },
-                sizeAxis: { minSize: 6, maxSize: 24 },
-                datalessRegionColor: "#edf1e8",
-                legend: "none",
-                height: 320,
-                chartArea: { left: 8, top: 8, width: "95%", height: "90%" },
-              }}
-              rows={[
-                ["Ciudad", "Longitud", "Valor aceptado COP", "Pedidos"],
-                ...(report.geography || []).map((d) => [
-                  { v: Number(d.lat), f: d.city },
-                  Number(d.lng),
-                  Number(d.total) / 100,
-                  d.count,
-                ]),
-              ]}
-              tableRows={[
-                ["Ciudad", "Pedidos", "Valor aceptado COP"],
-                ...(report.geography || []).map((d) => [
-                  d.city,
-                  d.count,
-                  Number(d.total) / 100,
-                ]),
-              ]}
+            <AnalyticsMap
+              rows={report.geography || []}
+              unmappedOrders={report.unmappedOrders}
+              money={money}
             />
             <Chart
               title="Entregas por mensajero"
