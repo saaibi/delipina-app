@@ -1,10 +1,20 @@
-import { Controller, Get, Patch, Req, HttpCode } from "@nestjs/common";
+import { Controller, Get, Patch, Post, Req, HttpCode } from "@nestjs/common";
+import {
+  frequencySuggestion,
+  suggestionCandidate,
+} from "../frequency-suggestions.js";
 import { auth, broadcast } from "../domain.js";
 import { pool, tx, fail } from "../db.js";
 import { customerId, isCustomer, hasModule } from "../access.js";
 import { recurrenceConfig, nextOccurrence } from "../recurrence.js";
 @Controller("api")
 export class SchedulesController {
+  @Post("schedules/suggestion") @HttpCode(200) async suggest(@Req() req: any) {
+    const u = auth(req);
+    return tx(async (c) =>
+      frequencySuggestion(c, await suggestionCandidate(c, u, req.body)),
+    );
+  }
   @Get("schedules") @HttpCode(200) async list(@Req() req: any) {
     const u = auth(req);
     if (!isCustomer(u) && !hasModule(u, "orders")) fail(403, "Sin permiso");

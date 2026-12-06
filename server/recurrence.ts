@@ -1,3 +1,5 @@
+import { cartSignature, proposedNextDay } from "../shared/frequency-pattern.js";
+import { equivalentSchedule } from "./frequency-suggestions.js";
 import { isModuleEnabled } from "../shared/modules.js";
 import { weeklySchedule } from "./business-day.js";
 import { pool, tx, fail } from "./db.js";
@@ -53,6 +55,19 @@ export async function saveOrderSchedule(
     )
   )
     fail(403, "Frecuencias está deshabilitado");
+  await c.query("SELECT pg_advisory_xact_lock(hashtext($1))", [
+    "schedule:" +
+      o.client_id +
+      ":" +
+      body.branchId +
+      ":" +
+      cartSignature(body.items),
+  ]);
+  if (await equivalentSchedule(c, o.client_id, body.branchId, body.items))
+    fail(
+      409,
+      "Ya existe una frecuencia activa para estos productos y sucursal",
+    );
   const cfg = recurrenceConfig(b),
     day = (
       await c.query(
@@ -60,17 +75,14 @@ export async function saveOrderSchedule(
         [o.window_start, o.window_end],
       )
     ).rows[0];
-  const next = nextOccurrence(day.day, {
-    frequency: cfg.frequency,
-    interval_days: cfg.intervalDays,
-    weekdays: cfg.weekdays,
-  });
+  const next = proposedNextDay(day.day, cfg);
   if (cfg.endDay && cfg.endDay < next)
     fail(400, "La fecha final debe incluir al menos una repetición");
+  const scheduleId = randomUUID();
   await c.query(
     "INSERT INTO order_schedules(id,client_id,created_by,source_order_id,body,frequency,interval_days,weekdays,next_day,end_day) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
     [
-      randomUUID(),
+      scheduleId,
       o.client_id,
       u.id,
       o.id,
@@ -92,6 +104,7 @@ export async function saveOrderSchedule(
     "INSERT INTO audit(actor_id,order_id,action,entity_type) VALUES($1,$2,'schedule-created','schedule')",
     [u.id, o.id],
   );
+  return scheduleId;
 }
 let running = false;
 export async function ensureRecurrences() {

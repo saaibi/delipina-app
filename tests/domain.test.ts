@@ -1384,3 +1384,49 @@ test('Catálogo habilita merma por producto y apagarla conserva los consumos ant
  assert.equal((await call('client','put',`/product-groups/${created.body.id}`,{...draft,hasLoss:true})).status,403);
  await call('admin','put','/settings/modules',{enabledModules:{inventory:false}});
 });
+
+test('Sugerencia detecta pedidos manuales iguales, respeta propietario y cliente Programa sin aceptar su pedido',async()=>{
+ await call('admin','put','/settings/modules',{enabledModules:{orders:true,recurrences:true}});
+ const group=await call('admin','post','/product-groups',{name:'Predicción de frecuencia',presentations:[{label:'Natural',units:[{unit:'kg',price:10000}]}]});assert.equal(group.status,200);
+ const product=(await call('admin','get',`/product-groups/${group.body.id}`)).body.variants[0];
+ const payload={...body,credit:false,paymentMethod:'online',items:[{productId:product.id,quantity:2}]};
+ const pending=await call('client','post','/orders',payload,randomUUID());assert.equal(pending.status,200,JSON.stringify(pending.body));
+ const clone=async(days,status='confirmed',source='manual')=>{
+  const id=randomUUID(),start=new Date(+new Date(pending.body.window_start)-days*86400000).toISOString(),end=new Date(+new Date(pending.body.window_end)-days*86400000).toISOString();
+  await pool.query("INSERT INTO orders SELECT (jsonb_populate_record(NULL::orders,to_jsonb(o)||$2::jsonb)).* FROM orders o WHERE o.id=$1",[pending.body.id,JSON.stringify({id,status,window_start:start,window_end:end})]);
+  await pool.query('INSERT INTO items SELECT $1,product_id,name,quantity,price FROM items WHERE order_id=$2',[id,pending.body.id]);
+  await pool.query("INSERT INTO audit(order_id,actor_id,action,details) VALUES($1,$2,'created',$3)",[id,users.client.id,{source}]);return id;
+ };
+ for(const gap of [7,14,21])await clone(gap);
+
+ {const r=await call('client','post','/schedules/suggestion',{orderId:pending.body.id});assert.equal(r.status,200,JSON.stringify(r.body));assert.equal(r.body.suggestion,null);}
+ await clone(28);await clone(3,'confirmed','recurrence');await clone(2,'rejected');
+ const found=await call('client','post','/schedules/suggestion',{orderId:pending.body.id});assert.equal(found.status,200,JSON.stringify(found.body));assert.equal(found.body.suggestion.frequency,'weekly');assert.equal(found.body.suggestion.evidenceCount,4);
+ assert.equal((await call('owner','post','/schedules/suggestion',{orderId:pending.body.id})).status,404);
+ assert.equal((await call('preparation','post','/schedules/suggestion',{orderId:pending.body.id})).status,403);
+ assert.equal((await call('client','post','/schedules/suggestion',{...payload,clientId:users.owner.id})).status,403);
+ assert.equal((await call('client','post','/schedules/suggestion',{...payload,items:[{productId:product.id,quantity:3}]})).body.suggestion,null);
+ const programmed=await call('client','post','/orders',{...payload,recurrence:found.body.suggestion},randomUUID());assert.equal(programmed.status,200,JSON.stringify(programmed.body));assert.equal(programmed.body.status,'pending');
+ const scheduled=(await call('client','get','/schedules')).body.find(s=>s.source_order_id===programmed.body.id);assert.ok(scheduled);assert.ok(String(scheduled.next_day).slice(0,10)>String(payload.start).slice(0,10));
+ const hidden=(await call('admin','post','/schedules/suggestion',{orderId:pending.body.id})).body;assert.equal(hidden.suggestion,null);assert.equal(hidden.alreadyScheduled,true);
+ const countBefore=Number((await pool.query('SELECT count(*) n FROM orders')).rows[0].n);
+ assert.equal((await call('client','post','/orders',{...payload,recurrence:found.body.suggestion},randomUUID())).status,409);assert.equal(Number((await pool.query('SELECT count(*) n FROM orders')).rows[0].n),countBefore);
+});
+
+test('Programar de administración es atómico, idempotente y disponible al rol personalizado con Pedidos',async()=>{
+ const group=await call('admin','post','/product-groups',{name:'Programación administrativa',presentations:[{label:'Natural',units:[{unit:'kg',price:10000}]}]});const product=(await call('admin','get',`/product-groups/${group.body.id}`)).body.variants[0];
+ const payload={...body,credit:false,paymentMethod:'online',items:[{productId:product.id,quantity:1}]};
+ const make=async()=>{const r=await call('client','post','/orders',payload,randomUUID());assert.equal(r.status,200);return r.body;};
+ const order=await make();
+ for(const days of [1,2,3,4]){
+  const id=randomUUID();await pool.query("INSERT INTO orders SELECT (jsonb_populate_record(NULL::orders,to_jsonb(o)||$2::jsonb)).* FROM orders o WHERE o.id=$1",[order.id,JSON.stringify({id,status:'delivered',window_start:new Date(+new Date(order.window_start)-days*86400000).toISOString(),window_end:new Date(+new Date(order.window_end)-days*86400000).toISOString()})]);
+  await pool.query('INSERT INTO items SELECT $1,product_id,name,quantity,price FROM items WHERE order_id=$2',[id,order.id]);
+ }
+ const suggestionReply=await call('admin','post','/schedules/suggestion',{orderId:order.id});assert.equal(suggestionReply.status,200,JSON.stringify(suggestionReply.body));const suggestion=suggestionReply.body.suggestion;assert.ok(suggestion);assert.equal(suggestion.intervalDays,1);
+ assert.equal((await call('client','post',`/orders/${order.id}/action`,{action:'confirm',program:true,recurrence:suggestion})).status,403);
+ const invalid=await call('admin','post',`/orders/${order.id}/action`,{action:'confirm',program:true,recurrence:{...suggestion,endDay:suggestion.baseDay}});assert.equal(invalid.status,400,JSON.stringify(invalid.body));assert.equal((await pool.query('SELECT status FROM orders WHERE id=$1',[order.id])).rows[0].status,'pending');assert.equal((await pool.query('SELECT 1 FROM invoices WHERE order_id=$1',[order.id])).rowCount,0);
+ await pool.query("INSERT INTO users(id,email,name,role,permissions) VALUES($1,'suggeststaff@demo.test','Programador','custom','[\"orders\"]')",[randomUUID()]);await login('suggeststaff');
+ const response=await Promise.all([call('suggeststaff','post',`/orders/${order.id}/action`,{action:'confirm',program:true,recurrence:suggestion}),call('suggeststaff','post',`/orders/${order.id}/action`,{action:'confirm',program:true,recurrence:suggestion})]);assert.ok(response.every(r=>r.status===200),JSON.stringify(response.map(r=>r.body)));assert.equal(response[0].body.scheduleId,response[1].body.scheduleId);
+ assert.equal((await pool.query('SELECT 1 FROM invoices WHERE order_id=$1',[order.id])).rowCount,1);assert.equal((await pool.query('SELECT 1 FROM order_schedules WHERE source_order_id=$1',[order.id])).rowCount,1);
+ assert.ok((await call('client','get','/notifications')).body.some(n=>n.title.includes('programado')));
+});

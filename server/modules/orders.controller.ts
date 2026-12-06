@@ -1,5 +1,11 @@
 import { consumeOrderInventory, refundOrderInventory } from "../inventory.js";
 import { statusLabels } from "../status-labels.js";
+import {
+  frequencySuggestion,
+  suggestionCandidate,
+} from "../frequency-suggestions.js";
+import { recurrenceConfig } from "../recurrence.js";
+import { notifyEvent } from "../notification-store.js";
 import { saveOrderSchedule } from "../recurrence.js";
 import { customerId, isCustomer, hasModule, metropolitan } from "../access.js";
 import {
@@ -279,6 +285,47 @@ export class OrdersController {
         ])
       ).rows[0];
       if (!o || !orderVisible(u, o)) fail(404, "Pedido no disponible");
+      if (b.program !== undefined && typeof b.program !== "boolean")
+        fail(400, "Acción de programación inválida");
+      let programmedSchedule: string | undefined;
+      if (b.program) {
+        if (b.action !== "confirm" || !hasModule(u, "orders"))
+          fail(403, "Sin permiso para programar este pedido");
+        if (!b.recurrence?.enabled)
+          fail(400, "Revisa la frecuencia antes de programar");
+        const proposed = recurrenceConfig(b.recurrence);
+        if (o.status !== "pending") {
+          const existing = (
+            await c.query(
+              "SELECT * FROM order_schedules WHERE source_order_id=$1 ORDER BY created_at DESC LIMIT 1",
+              [o.id],
+            )
+          ).rows[0];
+          if (
+            o.status === "confirmed" &&
+            existing &&
+            existing.frequency === proposed.frequency &&
+            existing.interval_days === proposed.intervalDays &&
+            JSON.stringify([...existing.weekdays].sort()) ===
+              JSON.stringify([...proposed.weekdays].sort()) &&
+            (existing.end_day
+              ? new Date(existing.end_day).toISOString().slice(0, 10)
+              : null) === proposed.endDay
+          )
+            return { ok: true, scheduleId: existing.id };
+          fail(409, "El pedido ya fue revisado; actualiza la información");
+        }
+        const candidate = await suggestionCandidate(c, u, { orderId: o.id });
+        const detected = await frequencySuggestion(c, candidate);
+        if (!detected.suggestion)
+          fail(
+            409,
+            detected.alreadyScheduled
+              ? "Ya existe una frecuencia equivalente"
+              : "El patrón cambió; revisa de nuevo la sugerencia",
+          );
+      }
+
       if (b.notificationId !== undefined) {
         if (
           !["confirm", "reject"].includes(b.action) ||
@@ -490,6 +537,36 @@ export class OrdersController {
             );
           }
           await createInvoice(c, o);
+          if (b.program) {
+            const items = (
+              await c.query(
+                'SELECT product_id AS "productId",quantity FROM items WHERE order_id=$1',
+                [o.id],
+              )
+            ).rows.map((i) => ({ ...i, quantity: Number(i.quantity) }));
+            programmedSchedule = await saveOrderSchedule(
+              c,
+              u,
+              o,
+              b.recurrence,
+              {
+                clientId: o.client_id,
+                branchId: o.branch_id,
+                start: o.window_start,
+                end: o.window_end,
+                credit: o.credit,
+                paymentMethod: o.payment_method,
+                notes: o.notes,
+                items,
+              },
+            );
+            await notifyEvent(c, [], [o.client_id], {
+              key: "schedule:" + programmedSchedule,
+              module: "orders",
+              targetId: o.id,
+              title: "Pedido programado: revisa la frecuencia en Pedidos",
+            });
+          }
         }
         if (status === "cancelled" && o.status !== "pending") {
           await refundOrderInventory(c, o, u.id);
@@ -536,7 +613,11 @@ export class OrdersController {
           u.id,
           b.action,
           status,
-          { reason: b.reason || null, previousStatus: o.status },
+          {
+            reason: b.reason || null,
+            previousStatus: o.status,
+            ...(programmedSchedule ? { scheduleId: programmedSchedule } : {}),
+          },
         ],
       );
       if (b.notificationId) {
@@ -555,6 +636,7 @@ export class OrdersController {
         : undefined;
       return {
         ok: true,
+        ...(programmedSchedule ? { scheduleId: programmedSchedule } : {}),
         ...(notification
           ? {
               notification: {

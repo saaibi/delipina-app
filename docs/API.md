@@ -121,3 +121,13 @@ La migración 031 conserva movimientos originales y consolida los saldos y lotes
 El catálogo expone `has_loss` en productos agrupados. Crear/editar un producto admite `hasLoss` booleano; omitido al editar conserva el valor y un producto nuevo queda desactivado por defecto. La migración habilita únicamente el producto Piña existente. El interruptor «Este producto tiene merma» está debajo de «Producto disponible».
 
 Inventario filtra productos y reglas por `has_loss` y exige que esté activo antes de guardar una merma. El formulario selecciona primero producto y después presentación. Los ingresos de un producto con merma copian solo las reglas de ese producto y madurez. Apagar el interruptor conserva reglas e ingresos históricos; los pedidos nuevos consumen peso sin merma y las cancelaciones restituyen el consumo original registrado.
+
+### Sugerencias de frecuencia y Programar
+
+`POST /api/schedules/suggestion`: recibe `{orderId}` o `{clientId?,branchId,start,items:[{productId,quantity}]}`. Solo el cliente/gestor propietario o un rol con Pedidos puede consultar. Devuelve `{suggestion:null}` o una frecuencia propuesta con `evidenceCount`, `evidence`, `baseDay`, `nextDay`, `frequency`, `intervalDays` y `weekdays`. Si hay una frecuencia activa equivalente devuelve `alreadyScheduled:true` sin sugerencia. No crea registros.
+
+Se consideran hasta 500 pedidos aceptados de los últimos 90 días, del mismo cliente y sucursal, con productos/presentaciones/cantidades idénticos. Se excluyen pendientes, cancelados, rechazados y pedidos de frecuencias. Se exigen al menos cuatro fechas anteriores, con intervalos iguales, y que la nueva fecha continúe ese intervalo. Siete días se propone semanal; otros intervalos, cada N días. No se muestra una probabilidad numérica ni se activa sin confirmación.
+
+Administración o un rol personalizado con Pedidos usa `POST /api/orders/:id/action` con `{action:"confirm",program:true,recurrence:{enabled:true,frequency,intervalDays,weekdays,endDay?}}`. Se verifica de nuevo el patrón y se acepta y programa en la misma transacción: factura, crédito, inventario y frecuencia se guardan todos o ninguno. Repetir exactamente la acción para un pedido ya confirmado y programado devuelve el mismo scheduleId; no acepta ni factura dos veces. El cliente crea su pedido mediante el flujo existente con `recurrence` y este sigue pendiente de revisión.
+
+Las frecuencias equivalentes por cliente/sucursal/carrito se impiden bajo un bloqueo transaccional. La primera repetición siempre es posterior al pedido fuente y no queda en el pasado. Se mantienen reglas de horarios, anticipación, revisión, precios vigentes y edición/desactivación desde Frecuencias.

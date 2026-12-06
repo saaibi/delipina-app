@@ -1,3 +1,10 @@
+import {
+  ProgramButton,
+  ProgramOrderForm,
+  SuggestedProgramButton,
+  useFrequencySuggestion,
+} from "./frequency-suggestion";
+import { proposedNextDay } from "../shared/frequency-pattern";
 import { InventoryView } from "./inventory";
 import { isModuleEnabled, featureForView } from "../shared/modules";
 import { nativeAndroid, NativeBridge } from "./native";
@@ -523,6 +530,15 @@ function App() {
   const quickActionsFor = (o: any) =>
     (admin || plantAdmin) && o.status === "pending" ? (
       <div className="actions quick-order-actions">
+        {isModuleEnabled(settings, "recurrences") && (
+          <SuggestedProgramButton
+            order={o}
+            disabled={loading}
+            onProgram={(suggestion) =>
+              M({ kind: "program", order: o, suggestion })
+            }
+          />
+        )}
         <Button
           aria-label="Aceptar pedido"
           disabled={loading}
@@ -1237,6 +1253,7 @@ function App() {
                   adminActions: "Acciones",
                 }[modal]
               : {
+                  program: "Programar pedido",
                   reject: "Revisar rechazo",
                   failed: "Entrega fallida",
                   orderGroup: "Pedidos del cliente",
@@ -1308,6 +1325,21 @@ function App() {
               </p>
               <Button type="submit">Confirmar cierre de jornada</Button>
             </Form>
+          )}
+          {modal.kind === "program" && (
+            <ProgramOrderForm
+              order={modal.order}
+              suggestion={modal.suggestion}
+              onSubmit={async (recurrence) => {
+                await api(`/orders/${modal.order.id}/action`, {
+                  method: "POST",
+                  body: { action: "confirm", program: true, recurrence },
+                });
+                M(null);
+                S("Pedido aceptado y frecuencia programada");
+                await refresh();
+              }}
+            />
           )}
           {modal === "order" && (
             <OrderForm
@@ -1896,6 +1928,40 @@ function OrderForm({
       valid = false;
     };
   }, [c, products]);
+  const suggestion = useFrequencySuggestion(
+    {
+      clientId: c,
+      branchId,
+      start:
+        orderStart && Number.isFinite(+new Date(orderStart))
+          ? new Date(orderStart).toISOString()
+          : null,
+      items: Object.entries(quant)
+        .filter(([, q]) => Number(q) > 0)
+        .map(([productId, quantity]) => ({
+          productId,
+          quantity: Number(quantity),
+        })),
+    },
+    isModuleEnabled(settings, "recurrences") &&
+      !!branchId &&
+      !!orderStart &&
+      Object.values(quant).some((q) => Number(q) > 0),
+  );
+  const [suggestedCart, SC] = useState("");
+  const currentCart = JSON.stringify({
+    c,
+    branchId,
+    quant,
+    day: orderStart?.slice(0, 10),
+  });
+  useEffect(() => {
+    if (suggestedCart && suggestedCart !== currentCart) {
+      RC(emptyRecurrence);
+      SC("");
+    }
+  }, [currentCart, suggestedCart]);
+
   return (
     <Form
       onSubmit={(b) =>
@@ -1991,6 +2057,29 @@ function OrderForm({
           electrónicos.
         </p>
       )}
+      {suggestion && !recurrence.enabled && (
+        <Alert
+          severity="info"
+          action={
+            <ProgramButton
+              onClick={() => {
+                RC({ ...suggestion, enabled: true });
+                SC(currentCart);
+              }}
+            >
+              Programar
+            </ProgramButton>
+          }
+        >
+          {suggestion.evidence}. Puedes repetir este pedido automáticamente.
+        </Alert>
+      )}
+      {suggestedCart && recurrence.enabled && (
+        <p>
+          Revisa la frecuencia propuesta. Primera repetición:{" "}
+          {proposedNextDay(deliveryDay(orderStart), recurrence)}.
+        </p>
+      )}
       {isModuleEnabled(settings, "recurrences") && (
         <RecurrenceEditor
           value={recurrence}
@@ -2012,11 +2101,15 @@ function OrderForm({
           maxLength={1000}
         />
       </label>
-      <Button type="submit">
-        {user.role === "admin"
-          ? "Confirmar pedido"
-          : "Enviar pedido para revisión"}
-      </Button>
+      {recurrence.enabled ? (
+        <ProgramButton type="submit">Programar</ProgramButton>
+      ) : (
+        <Button type="submit">
+          {user.role === "admin"
+            ? "Confirmar pedido"
+            : "Enviar pedido para revisión"}
+        </Button>
+      )}
     </Form>
   );
 }
