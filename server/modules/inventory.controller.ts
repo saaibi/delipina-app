@@ -45,7 +45,7 @@ export class InventoryController {
     return {
       catalogStock: (
         await pool.query(
-          `SELECT p.id product_id,p.name,p.presentation,p.unit measurement_unit,g.name product_name,COALESCE(s.quantity,0) quantity,(s.product_id IS NOT NULL) tracked FROM products p LEFT JOIN catalog_products g ON g.id=p.catalog_product_id LEFT JOIN inventory_stock s ON s.product_id=p.id WHERE p.active ORDER BY g.name,p.name,p.unit`,
+          `SELECT p.id product_id,p.name,p.presentation,COALESCE(s.measurement_unit,p.unit) measurement_unit,g.name product_name,COALESCE(s.quantity,0) quantity,(s.product_id IS NOT NULL) tracked FROM products p LEFT JOIN catalog_products g ON g.id=p.catalog_product_id LEFT JOIN inventory_stock s ON s.product_id=p.id WHERE p.active ORDER BY g.name,p.name,p.unit`,
         )
       ).rows,
       stock: stock.length ? stock : [{ unit: "kg", quantity: 0 }],

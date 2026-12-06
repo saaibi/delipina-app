@@ -144,6 +144,18 @@ export async function restoreOperations(
       fail(409, "Formato de respaldo incompatible");
     const safetyId = await archive(c, actor, await snapshot(c));
     await clear(c);
+    // Older archives predate independent catalog stock; preserve their pineapple defaults.
+    if (s.data.inventory_stock)
+      s.data.inventory_stock = s.data.inventory_stock.map((row) => ({
+        measurement_unit: "kg",
+        product_id: null,
+        ...row,
+      }));
+    if (s.data.inventory_lots)
+      s.data.inventory_lots = s.data.inventory_lots.map((row) => ({
+        stock_unit: "kg",
+        ...row,
+      }));
     for (const name of operationalTables) {
       if (s.data[name]?.length)
         await c.query(
