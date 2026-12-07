@@ -1,3 +1,4 @@
+import { configuredOriginPoint } from "../../shared/origin-point.js";
 import { roadGeometry } from "../google-roads.js";
 import { located } from "../route-planner.js";
 import { metropolitan } from "../access.js";
@@ -48,19 +49,25 @@ export class RouteActionsController {
     }
     if (stops.some((s) => !metropolitan(s.city)))
       return { stops, carrier: true, geometry: null };
-    const origin = cfg.originLocation;
+    const origin = configuredOriginPoint(cfg);
+    const originConfig = {
+      originAddress: cfg.origin,
+      originCity: cfg.originCity,
+    };
     if (!located(origin) || !stops.every(located))
-      return { stops, origin, geometry: null, missing: true };
+      return { stops, origin, ...originConfig, geometry: null, missing: true };
     try {
       return {
         stops,
         origin,
+        ...originConfig,
         geometry: await roadGeometry([origin, ...stops]),
       };
     } catch {
       return {
         stops,
         origin,
+        ...originConfig,
         geometry: null,
         warning:
           "El trazado vial no está disponible. Se muestran todas las paradas.",

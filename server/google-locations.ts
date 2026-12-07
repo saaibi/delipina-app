@@ -112,6 +112,7 @@ async function renewLocations() {
             "UPDATE settings SET data=jsonb_set(data,'{originLocation}',$1::jsonb) WHERE id=1 AND data->'originLocation'->>'placeId'=$2",
             [
               JSON.stringify({
+                ...origin,
                 ...point,
                 source: "google",
                 placeId: row.place_id,

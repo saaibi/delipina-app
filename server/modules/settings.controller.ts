@@ -66,17 +66,26 @@ export class SettingsController {
   ) {
     auth(req, ["admin"]);
     const b = req.body;
+    const previous = (await pool.query("SELECT data FROM settings WHERE id=1"))
+      .rows[0].data;
+    const originChanged =
+      b.origin !== previous.origin ||
+      (b.originCity || "Bucaramanga") !==
+        (previous.originCity || "Bucaramanga");
     const week = validateSchedule(b),
       cfg = {
         origin: text(b.origin),
         originCity: b.originCity ? text(b.originCity, 100) : "Bucaramanga",
         originLocation:
           b.originLocation === undefined
-            ? (await pool.query("SELECT data FROM settings WHERE id=1")).rows[0]
-                .data.originLocation
+            ? originChanged
+              ? null
+              : previous.originLocation
             : b.originLocation
               ? {
                   ...coordinates(b.originLocation?.lat, b.originLocation?.lng),
+                  address: b.origin,
+                  city: b.originCity || "Bucaramanga",
                   ...(() => {
                     const meta = locationMetadata(
                       b.originLocation,

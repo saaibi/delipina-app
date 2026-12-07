@@ -14,6 +14,7 @@ export function DeliveryRoute({
   orders,
   origin,
   originLocation,
+  originCity,
   day,
   scope = "mine",
   onRefresh,
@@ -29,7 +30,7 @@ export function DeliveryRoute({
     orders
       .map((o) => o.id + o.status + o.courier_id + o.lat + o.lng)
       .sort()
-      .join("|") + JSON.stringify({ origin, originLocation, day });
+      .join("|") + JSON.stringify({ origin, originLocation, originCity, day });
   const endpoint =
     "/delivery-routes" + (day ? "?day=" + encodeURIComponent(day) : "");
   const load = () => api(endpoint).then(S);
@@ -63,6 +64,11 @@ export function DeliveryRoute({
     }
   };
   const groups = scope === "available" ? data?.available : data?.groups;
+  const departure = routeOrigin({
+    origin: data?.origin ?? origin,
+    originCity: data?.originCity ?? originCity,
+    originLocation: data ? data.originLocation : originLocation,
+  });
   return (
     <section className="panel route-planner">
       <h2>
@@ -122,7 +128,8 @@ export function DeliveryRoute({
                 {localDelivery(o.city) && (
                   <IconButton
                     component="a"
-                    href={mapsUrl([o], routeOrigin({ origin, originLocation }))}
+                    href={mapsUrl([o], departure)}
+                    disabled={!departure}
                     target="_blank"
                     rel="noreferrer"
                     title="Ver mapa"
@@ -140,12 +147,8 @@ export function DeliveryRoute({
                 className="neutral"
                 startIcon={<MapOutlined />}
                 component="a"
-                href={mapsUrl(
-                  g.stops,
-                  originLocation?.lat != null && originLocation?.lng != null
-                    ? `${originLocation.lat},${originLocation.lng}`
-                    : origin,
-                )}
+                href={mapsUrl(g.stops, departure)}
+                disabled={!departure}
                 target="_blank"
                 rel="noreferrer"
                 title="Ver mapa"

@@ -25,6 +25,13 @@ export function RouteMap({ route, onClose }: any) {
       live = false;
     };
   }, [route.id]);
+  const departure = data
+    ? routeOrigin({
+        originLocation: data.origin,
+        origin: data.originAddress,
+        originCity: data.originCity,
+      })
+    : "";
   return (
     <Modal
       title={`Recorrido completo · ${route.stops.length} paradas`}
@@ -78,10 +85,8 @@ export function RouteMap({ route, onClose }: any) {
                   {s.status !== "delivered" && (
                     <IconButton
                       component="a"
-                      href={mapsUrl(
-                        [s],
-                        routeOrigin({ originLocation: data.origin }),
-                      )}
+                      href={mapsUrl([s], departure)}
+                      disabled={!departure}
                       target="_blank"
                       rel="noreferrer"
                       aria-label={`Navegar a la parada ${i + 1}`}

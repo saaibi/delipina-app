@@ -188,6 +188,14 @@ export function ManagementTable({
                           : "Deshabilitado"
                     }
                   />
+                  {r.deleted_at && (
+                    <small style={{ display: "block", marginTop: 4 }}>
+                      Restaurable hasta{" "}
+                      {new Date(
+                        r.purge_at || +new Date(r.deleted_at) + 20 * 86400000,
+                      ).toLocaleDateString("es-CO")}
+                    </small>
+                  )}
                 </TableCell>
                 <TableCell sx={{ whiteSpace: "nowrap" }}>
                   {clients && onPayments && (

@@ -1,3 +1,4 @@
+import { purgeExpiredUsers } from "../user-retention.js";
 import { locationMetadata } from "../google-locations.js";
 import { coordinates } from "../coordinates.js";
 import { customerId, isCustomer, hasModule, modules } from "../access.js";
@@ -37,6 +38,7 @@ export class CustomersController {
   @HttpCode(200)
   async getUsers(@Req() req: any, @Res({ passthrough: true }) res: Response) {
     const actor = auth(req, ["admin", "plant_admin"]);
+    await purgeExpiredUsers();
     if (actor.role === "plant_admin" || actor.role === "custom")
       return (
         await pool.query(
@@ -45,7 +47,7 @@ export class CustomersController {
       ).rows;
     return (
       await pool.query(
-        "SELECT id,email,name,role,permissions,client_account_id,credit_limit,credit_used,active,deleted_at FROM users ORDER BY name",
+        "SELECT id,email,name,role,permissions,client_account_id,credit_limit,credit_used,active,deleted_at,deleted_at+interval '20 days' AS purge_at FROM users WHERE purged_at IS NULL ORDER BY name",
       )
     ).rows;
   }
@@ -91,6 +93,7 @@ export class CustomersController {
   }
   private async updateUser(req: any, deleting: boolean) {
     const admin = auth(req, ["admin"]);
+    await purgeExpiredUsers();
     const b = deleting ? { active: false } : req.body;
     return tx(async (c) => {
       await c.query("SELECT pg_advisory_xact_lock(hashtext('delipina:users'))");
@@ -99,7 +102,9 @@ export class CustomersController {
           req.params.id,
         ])
       ).rows[0];
-      if (!u) fail(404, "Usuario inexistente");
+      if (!u || u.purged_at) fail(404, "Usuario inexistente");
+      if (u.deleted_at && +new Date(u.deleted_at) <= Date.now() - 20 * 86400000)
+        fail(409, "El plazo de restauración de 20 días terminó");
       const name = b.name === undefined ? u.name : text(b.name, 100),
         email =
           b.email === undefined ? u.email : text(b.email, 200).toLowerCase(),
@@ -107,14 +112,15 @@ export class CustomersController {
         active = b.active === undefined ? u.active : b.active === true;
       if (
         !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
-        ![
+        (![
           "admin",
           "courier",
           "client",
           "preparation",
           "plant_admin",
           "custom",
-        ].includes(role)
+        ].includes(role) &&
+          !(role === "client_member" && u.role === "client_member"))
       )
         fail(400, "Correo o rol inválido");
       if (u.id === admin.id && (!active || role !== "admin"))
@@ -207,7 +213,7 @@ export class CustomersController {
         JSON.stringify(permissions),
       ]);
       await c.query(
-        "UPDATE users SET name=$2,email=$3,role=$4,credit_limit=$5,active=$6,google_sub=CASE WHEN email<>$3 THEN NULL ELSE google_sub END,deleted_at=CASE WHEN $7 THEN now() WHEN $8 THEN NULL ELSE deleted_at END WHERE id=$1",
+        "UPDATE users SET name=$2,email=$3,role=$4,credit_limit=$5,active=$6,google_sub=CASE WHEN email<>$3 THEN NULL ELSE google_sub END,deleted_at=CASE WHEN $7 THEN COALESCE(deleted_at,now()) WHEN $8 THEN NULL ELSE deleted_at END WHERE id=$1",
         [u.id, name, email, role, limit, active, deleting, !!b.restore],
       );
       if (!active || changedIdentity) {

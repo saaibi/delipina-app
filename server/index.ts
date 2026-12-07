@@ -1,3 +1,4 @@
+import { purgeExpiredUsers } from "./user-retention.js";
 import { ensureRecurrences } from "./recurrence.js";
 import { broadcast, dispatchPush } from "./domain.js";
 import { ensureBusinessClock } from "./business-day.js";
@@ -37,7 +38,13 @@ if (
 await app.listen(Number(process.env.PORT || 3000), "0.0.0.0");
 console.log(`Delipiña NestJS http://localhost:${process.env.PORT || 3000}`);
 
+void purgeExpiredUsers().catch(() =>
+  console.error("No se pudo completar la eliminación de usuarios vencidos"),
+);
 const businessClock = setInterval(() => {
+  void purgeExpiredUsers().catch(() =>
+    console.error("No se pudo completar la eliminación de usuarios vencidos"),
+  );
   ensureBusinessClock()
     .then((changed) => {
       if (changed) void broadcast();

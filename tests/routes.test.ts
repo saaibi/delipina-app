@@ -91,3 +91,13 @@ test('Todos los accesos de navegación usan el origen configurado de reparto',()
  assert.equal(new URL(mapsUrl([stop],routeOrigin({originLocation:{lat:7.13488,lng:-73.12438},origin:'Origen textual'}))).searchParams.get('origin'),'7.13488,-73.12438');
  assert.equal(new URL(mapsUrl([stop],routeOrigin({origin:'Bodega configurada, Girón'}))).searchParams.get('origin'),'Bodega configurada, Girón');
 });
+
+test('Origen no inventa un punto y usa ciudad cuando faltan o vencen las coordenadas',()=>{
+ const base={origin:'Calle 12 #4-20',originCity:'Girón'};
+ assert.equal(routeOrigin(base),'Calle 12 #4-20, Girón, Colombia');
+ assert.equal(routeOrigin({...base,originLocation:{lat:'7.07',lng:'-73.17',address:base.origin,city:'Girón'}}),'7.07,-73.17');
+ assert.equal(routeOrigin({...base,originLocation:{lat:7.13,lng:-73.12,address:'Otra bodega',city:'Bucaramanga'}}),'Calle 12 #4-20, Girón, Colombia');
+ assert.equal(routeOrigin({...base,originLocation:{lat:7.13,lng:-73.12,expiresAt:'2020-01-01T00:00:00Z'}}),'Calle 12 #4-20, Girón, Colombia');
+ assert.equal(routeOrigin({...base,originLocation:{lat:'',lng:''}}),'Calle 12 #4-20, Girón, Colombia');
+ assert.equal(routeOrigin({}),'');
+});

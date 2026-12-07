@@ -7,14 +7,20 @@ import TableCell from "@mui/material/TableCell";
 import TableContainer from "@mui/material/TableContainer";
 import TablePagination from "@mui/material/TablePagination";
 import Alert from "@mui/material/Alert";
+import DeleteOutline from "@mui/icons-material/DeleteOutlined";
+import IconButton from "@mui/material/IconButton";
+import { Button, Modal } from "./ui";
 import { Field } from "./ui";
 import { api } from "./offline";
-export function ServerTable({ kind }: any) {
+export function ServerTable({ kind, canDelete = false }: any) {
   const [page, P] = useState(0),
     [size, S] = useState(25),
     [q, Q] = useState(""),
     [result, R] = useState<any>({ rows: [], total: 0 }),
-    [error, E] = useState("");
+    [error, E] = useState(""),
+    [deleting, D] = useState<any>(null),
+    [busy, B] = useState(false),
+    [revision, V] = useState(0);
   useEffect(() => {
     let live = true;
     const load = () =>
@@ -43,7 +49,7 @@ export function ServerTable({ kind }: any) {
       live = false;
       window.removeEventListener("delipina:refresh", load);
     };
-  }, [page, size, q, kind]);
+  }, [page, size, q, kind, revision]);
   const audit = kind === "audit";
   return (
     <section className="panel">
@@ -73,9 +79,11 @@ export function ServerTable({ kind }: any) {
                     "Cuadres pendientes",
                     "Pedidos",
                   ]
-              ).map((v) => (
-                <TableCell key={v}>{v}</TableCell>
-              ))}
+              )
+                .concat(!audit && canDelete ? ["Acciones"] : [])
+                .map((v) => (
+                  <TableCell key={v}>{v}</TableCell>
+                ))}
             </TableRow>
           </TableHead>
           <TableBody>
@@ -101,11 +109,54 @@ export function ServerTable({ kind }: any) {
                 ).map((v, i) => (
                   <TableCell key={i}>{v}</TableCell>
                 ))}
+                {!audit && canDelete && (
+                  <TableCell>
+                    <IconButton
+                      color="error"
+                      aria-label={"Eliminar jornada " + r.day}
+                      onClick={() => D(r)}
+                      disabled={!r.closed_at}
+                    >
+                      <DeleteOutline />
+                    </IconButton>
+                  </TableCell>
+                )}
               </TableRow>
             ))}
           </TableBody>
         </Table>
       </TableContainer>
+      {deleting && (
+        <Modal title="Eliminar jornada" onClose={() => !busy && D(null)}>
+          <p>
+            ¿Eliminar del listado la jornada {deleting.day}? Sus pedidos, cobros
+            y cuadres se conservan.
+          </p>
+          <Button
+            className="danger"
+            disabled={busy}
+            onClick={async () => {
+              B(true);
+              try {
+                await api("/business-days/" + deleting.day, {
+                  method: "DELETE",
+                  body: { confirmation: deleting.day },
+                });
+                D(null);
+                P(0);
+                V((n) => n + 1);
+              } catch (e) {
+                E(e.message);
+                D(null);
+              } finally {
+                B(false);
+              }
+            }}
+          >
+            Eliminar jornada
+          </Button>
+        </Modal>
+      )}
       <TablePagination
         component="div"
         count={result.total}

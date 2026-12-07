@@ -1,5 +1,5 @@
-import { Controller, Get, Post, Req, HttpCode } from "@nestjs/common";
-import { auth } from "../domain.js";
+import { Controller, Get, Post, Delete, Req, HttpCode } from "@nestjs/common";
+import { auth, broadcast } from "../domain.js";
 import { pool, tx, fail } from "../db.js";
 import {
   businessDate,
@@ -58,7 +58,8 @@ export class BusinessDayController {
       pageSize > 100
     )
       fail(400, "Paginación inválida");
-    const where = "WHERE intake_closed_at IS NOT NULL OR closed_at IS NOT NULL";
+    const where =
+      "WHERE deleted_at IS NULL AND (intake_closed_at IS NOT NULL OR closed_at IS NOT NULL)";
     const rows = (
       await pool.query(
         `SELECT to_char(day,'YYYY-MM-DD') AS day,intake_closed_at,closed_at,processed_at,automatic,summary,(SELECT count(*)::int FROM (SELECT DISTINCT COALESCE(o.delivered_by,o.courier_id) id FROM orders o WHERE o.demo_batch_id IS NULL AND o.operation_day=d.day AND COALESCE(o.delivered_by,o.courier_id) IS NOT NULL UNION SELECT p.receiver_id FROM payments p WHERE p.business_day=d.day) actors JOIN users u ON u.id=actors.id AND u.role='courier' WHERE NOT EXISTS(SELECT 1 FROM settlements s WHERE s.day=d.day AND s.courier_id=actors.id AND s.status='confirmed')) pending_settlements FROM business_days d ${where} ORDER BY day DESC LIMIT $1 OFFSET $2`,
@@ -70,6 +71,47 @@ export class BusinessDayController {
       await pool.query(`SELECT count(*)::int n FROM business_days ${where}`)
     ).rows[0].n;
     return { rows, total, page, pageSize };
+  }
+  @Delete("business-days/:day") @HttpCode(200) async remove(@Req() req: any) {
+    const actor = auth(req, ["admin"]);
+    if (actor.role !== "admin")
+      fail(403, "Solo administración puede eliminar jornadas");
+    const day = req.params.day;
+    if (
+      !/^\d{4}-\d{2}-\d{2}$/.test(day) ||
+      !Number.isFinite(+new Date(day + "T12:00:00Z")) ||
+      new Date(day + "T12:00:00Z").toISOString().slice(0, 10) !== day
+    )
+      fail(400, "Fecha inválida");
+    if (req.body.confirmation !== day)
+      fail(400, "Confirma la fecha de la jornada");
+    await tx(async (c) => {
+      await c.query(
+        "SELECT pg_advisory_xact_lock(hashtext('delipina:auto-close'))",
+      );
+      await c.query("SELECT pg_advisory_xact_lock(hashtext($1))", [
+        "delipina:day:" + day,
+      ]);
+      const row = (
+        await c.query("SELECT * FROM business_days WHERE day=$1 FOR UPDATE", [
+          day,
+        ])
+      ).rows[0];
+      if (!row) fail(404, "Jornada no disponible");
+      if (row.deleted_at) return;
+      if (!row.closed_at)
+        fail(409, "Completa el cierre contable antes de eliminar la jornada");
+      await c.query(
+        "UPDATE business_days SET deleted_at=now(),deleted_by=$2 WHERE day=$1",
+        [day, actor.id],
+      );
+      await c.query(
+        "INSERT INTO audit(actor_id,action,entity_type,entity_id,details) VALUES($1,'business-day-deleted','business-day',$2,$3)",
+        [actor.id, day, { preservedOrdersAndPayments: true }],
+      );
+    });
+    await broadcast();
+    return { ok: true };
   }
   @Post("business-day/close") @HttpCode(200) async close(@Req() req: any) {
     auth(req, ["admin"]);

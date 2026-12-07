@@ -1,3 +1,7 @@
+import {
+  configuredOriginPoint,
+  configuredOriginAddress,
+} from "./origin-point.js";
 /** Maps URLs: at most three intermediate waypoints for mobile browser support. */
 export function routeLinks(
   origin: string,
@@ -59,11 +63,6 @@ export function mapsUrl(stops: any[], origin?: string) {
 }
 
 export function routeOrigin(settings: any) {
-  const p = settings?.originLocation;
-  return p?.lat != null &&
-    p?.lng != null &&
-    Number.isFinite(Number(p.lat)) &&
-    Number.isFinite(Number(p.lng))
-    ? `${p.lat},${p.lng}`
-    : settings?.origin?.trim() || "Plaza San Francisco, Bucaramanga, Colombia";
+  const p = configuredOriginPoint(settings);
+  return p ? `${p.lat},${p.lng}` : configuredOriginAddress(settings);
 }

@@ -1,3 +1,4 @@
+import { configuredOriginPoint } from "../../shared/origin-point.js";
 import { Controller, Get, Req, HttpCode } from "@nestjs/common";
 import { auth } from "../domain.js";
 import { pool, tx, fail } from "../db.js";
@@ -30,7 +31,7 @@ export class DeliveryRoutesController {
     const day = selectedDay || (await businessDate()),
       cfg = (await pool.query("SELECT data FROM settings WHERE id=1")).rows[0]
         .data,
-      origin = cfg.originLocation,
+      origin = configuredOriginPoint(cfg),
       deadline = Date.now() + 10000;
     const all = (
       await pool.query(
@@ -181,6 +182,7 @@ export class DeliveryRoutesController {
     return {
       day,
       origin: cfg.origin,
+      originCity: cfg.originCity,
       originLocation: located(origin) ? origin : null,
       groups,
       available,

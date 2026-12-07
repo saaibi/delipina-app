@@ -11,7 +11,8 @@ export function LocationPicker({ address, city, point, onChange }: any) {
     session = useRef<any>(null);
   const [results, R] = useState<any[]>([]),
     [error, E] = useState(""),
-    [busy, B] = useState(false);
+    [busy, B] = useState(false),
+    [ready, RD] = useState(false);
   const visible = useMapVisible(host);
   callback.current = onChange;
   useEffect(() => {
@@ -23,7 +24,10 @@ export function LocationPicker({ address, city, point, onChange }: any) {
         const { Map } = await g.importLibrary("maps");
         if (!live || !host.current) return;
         const m = new Map(host.current, {
-          center: { lat: point?.lat ?? 7.119, lng: point?.lng ?? -73.123 },
+          center: {
+            lat: point?.lat != null ? Number(point.lat) : 7.119,
+            lng: point?.lng != null ? Number(point.lng) : -73.123,
+          },
           zoom: point ? 17 : 12,
           mapId: "DEMO_MAP_ID",
           streetViewControl: false,
@@ -31,6 +35,7 @@ export function LocationPicker({ address, city, point, onChange }: any) {
           fullscreenControl: false,
         });
         map.current = m;
+        RD(true);
         m.addListener("click", (e) => {
           if (!e.latLng) return;
           ++version.current;
@@ -43,14 +48,6 @@ export function LocationPicker({ address, city, point, onChange }: any) {
             source: "google",
           });
         });
-        if (point) {
-          const { AdvancedMarkerElement } = await g.importLibrary("marker");
-          if (live)
-            marker.current = new AdvancedMarkerElement({
-              map: m,
-              position: point,
-            });
-        }
       })
       .catch((e) => {
         if (live) E(e.message);
@@ -60,6 +57,7 @@ export function LocationPicker({ address, city, point, onChange }: any) {
       ++version.current;
       if (marker.current) marker.current.map = null;
       map.current = null;
+      RD(false);
     };
   }, [visible]);
   useEffect(() => {
@@ -87,7 +85,7 @@ export function LocationPicker({ address, city, point, onChange }: any) {
     return () => {
       live = false;
     };
-  }, [point?.lat, point?.lng]);
+  }, [point?.lat, point?.lng, ready]);
   useEffect(() => {
     ++version.current;
     R([]);

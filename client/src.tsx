@@ -1010,7 +1010,7 @@ function App() {
           ) : view === "audit" ? (
             <ServerTable kind="audit" />
           ) : view === "days" ? (
-            <ServerTable kind="days" />
+            <ServerTable kind="days" canDelete={admin} />
           ) : view === "analytics" && has(user, "analytics") ? (
             <AnalyticsView money={money} labels={labels} closings={closings} />
           ) : view === "payments" ? (
@@ -1034,7 +1034,7 @@ function App() {
                 />
               )}
               {has(user, "days") && isModuleEnabled(settings, "days") && (
-                <ServerTable kind="days" />
+                <ServerTable kind="days" canDelete={admin} />
               )}
               {(admin || delivery) && (
                 <SettlementsView user={user} money={money} />
@@ -1135,6 +1135,7 @@ function App() {
                   onRefresh={refresh}
                   day={selectedDay}
                   originLocation={settings?.originLocation}
+                  originCity={settings?.originCity}
                   user={user}
                   origin={
                     settings?.origin ||
@@ -1448,8 +1449,9 @@ function App() {
                 ¿Eliminar el acceso de <strong>{modal.user.name}</strong>?
               </p>
               <p>
-                Su historial de pedidos y cobros se conserva. Puedes restaurar
-                el usuario después.
+                Puedes restaurarlo durante 20 días. Después se eliminarán
+                definitivamente su acceso y datos de perfil; el historial de
+                pedidos y cobros conservará solo una referencia anónima.
               </p>
               <Button
                 className="danger"

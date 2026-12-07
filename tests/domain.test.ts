@@ -1430,3 +1430,50 @@ test('Programar de administración es atómico, idempotente y disponible al rol 
  assert.equal((await pool.query('SELECT 1 FROM invoices WHERE order_id=$1',[order.id])).rowCount,1);assert.equal((await pool.query('SELECT 1 FROM order_schedules WHERE source_order_id=$1',[order.id])).rowCount,1);
  assert.ok((await call('client','get','/notifications')).body.some(n=>n.title.includes('programado')));
 });
+
+test('Usuarios se restauran antes de 20 días y después se borran o quedan solo como referencia anónima',async()=>{
+ const create=async(email)=>{const r=await call('admin','post','/users',{email,name:'Perfil para eliminar',role:'client'});assert.equal(r.status,200);return r.body;};
+ const fresh=await create('retentionfresh@demo.test');assert.equal((await call('admin','delete','/users/'+fresh.id)).status,200);
+ const deadline=(await call('admin','get','/users')).body.find(u=>u.id===fresh.id);assert.ok(deadline.purge_at);
+ assert.equal((await call('admin','patch','/users/'+fresh.id,{active:true,restore:true})).status,200);
+ assert.equal((await pool.query('SELECT deleted_at FROM users WHERE id=$1',[fresh.id])).rows[0].deleted_at,null);
+ await call('admin','delete','/users/'+fresh.id);await pool.query("UPDATE users SET deleted_at=now()-interval '21 days' WHERE id=$1",[fresh.id]);
+ assert.equal((await call('admin','patch','/users/'+fresh.id,{active:true,restore:true})).status,409);
+ const historical=await create('retentionhistory@demo.test');
+ const branchId=randomUUID();await pool.query("INSERT INTO branches(id,client_id,address,city) VALUES($1,$2,'Referencia histórica','Bucaramanga')",[branchId,historical.id]);
+ await pool.query("UPDATE users SET google_sub='old-sub',avatar_url='https://example.test/avatar' WHERE id=$1",[historical.id]);
+ await call('admin','delete','/users/'+historical.id);await pool.query("UPDATE users SET deleted_at=now()-interval '20 days 1 minute' WHERE id=$1",[historical.id]);
+ const waiting=await create('retentionwait@demo.test');await call('admin','delete','/users/'+waiting.id);await pool.query("UPDATE users SET deleted_at=now()-interval '19 days' WHERE id=$1",[waiting.id]);
+ const {purgeExpiredUsers}=await import('../dist-server/user-retention.js');assert.ok(await purgeExpiredUsers(true)>=2);
+ assert.equal((await pool.query('SELECT id FROM users WHERE id=$1',[fresh.id])).rowCount,0);
+ const stub=(await pool.query('SELECT * FROM users WHERE id=$1',[historical.id])).rows[0];assert.ok(stub.purged_at);assert.equal(stub.name,'Usuario eliminado');assert.notEqual(stub.email,'retentionhistory@demo.test');assert.equal(stub.google_sub,null);assert.equal(stub.avatar_url,null);assert.equal(stub.active,false);
+ assert.equal((await pool.query('SELECT 1 FROM branches WHERE id=$1',[branchId])).rowCount,1);
+ assert.ok(!(await call('admin','get','/users')).body.some(u=>u.id===historical.id));assert.equal((await call('admin','patch','/users/'+historical.id,{active:true,restore:true})).status,404);
+ assert.ok((await pool.query('SELECT * FROM users WHERE id=$1',[waiting.id])).rows[0].deleted_at);assert.equal(await purgeExpiredUsers(true),0);
+});
+
+test('Administración retira jornadas cerradas sin borrar pedidos y sin que reaparezcan en el listado',async()=>{
+ const day='2002-03-04';
+ const order=(await pool.query('SELECT * FROM orders LIMIT 1')).rows[0];assert.ok(order);
+ const id=randomUUID();await pool.query("INSERT INTO orders SELECT (jsonb_populate_record(NULL::orders,to_jsonb(o)||$2::jsonb)).* FROM orders o WHERE o.id=$1",[order.id,JSON.stringify({id,status:'delivered',operation_day:day,sale_day:day,window_start:day+'T12:00:00Z',window_end:day+'T13:00:00Z',courier_id:null,delivered_by:null})]);
+ await pool.query("INSERT INTO business_days(day,closed_at,intake_closed_at) VALUES($1,now(),now()) ON CONFLICT(day) DO UPDATE SET closed_at=now(),intake_closed_at=now()",[day]);
+ assert.equal((await call('client','delete','/business-days/'+day,{confirmation:day})).status,403);
+ assert.equal((await call('admin','delete','/business-days/'+day,{})).status,400);
+ assert.equal((await call('admin','delete','/business-days/'+day,{confirmation:day})).status,200);
+ assert.equal((await pool.query('SELECT 1 FROM orders WHERE id=$1',[id])).rowCount,1);assert.ok((await pool.query('SELECT deleted_at FROM business_days WHERE day=$1',[day])).rows[0].deleted_at);
+ assert.equal((await call('admin','get','/business-days?page=0&pageSize=100')).body.rows.some(r=>r.day===day),false);
+ assert.equal((await call('admin','delete','/business-days/'+day,{confirmation:day})).status,200);
+ const openDay='2099-03-05';
+ await pool.query("INSERT INTO orders SELECT (jsonb_populate_record(NULL::orders,to_jsonb(o)||$2::jsonb)).* FROM orders o WHERE o.id=$1",[order.id,JSON.stringify({id:randomUUID(),status:'confirmed',operation_day:openDay,sale_day:openDay,window_start:openDay+'T12:00:00Z',window_end:openDay+'T13:00:00Z',courier_id:null,delivered_by:null})]);
+ await pool.query("INSERT INTO business_days(day) VALUES($1) ON CONFLICT(day) DO UPDATE SET closed_at=NULL",[openDay]);
+ assert.equal((await call('admin','delete','/business-days/'+openDay,{confirmation:openDay})).status,409);
+});
+
+test('Cambiar origen sin seleccionar coordenadas retira el punto anterior y los mapas conservan dirección y ciudad',async()=>{
+ const previous=(await call('admin','get','/settings')).body;
+ try{
+  assert.equal((await call('admin','put','/settings',{...previous,origin:'Bodega en Girón',originCity:'Girón',originLocation:{lat:7.07,lng:-73.17}})).status,200);
+  let settings=(await call('admin','get','/settings')).body;assert.equal(settings.originLocation.address,'Bodega en Girón');assert.equal(settings.originLocation.city,'Girón');
+  const payload={...settings,origin:'Otra bodega',originLocation:undefined};assert.equal((await call('admin','put','/settings',payload)).status,200);settings=(await call('admin','get','/settings')).body;assert.equal(settings.originLocation,null);
+ }finally{await call('admin','put','/settings',previous);}
+});
