@@ -604,6 +604,7 @@ function App() {
           className="neutral"
           component="a"
           href={mapsUrl([o], routeOrigin(settings))}
+          disabled={!routeOrigin(settings)}
           target="_blank"
           rel="noreferrer"
         >
@@ -1674,15 +1675,7 @@ function App() {
               </p>
               <a
                 className="button"
-                href={
-                  "https://www.google.com/maps/dir/?api=1&origin=" +
-                  encodeURIComponent(settings?.origin || "Bucaramanga") +
-                  "&destination=" +
-                  encodeURIComponent(
-                    modal.order.address + ", " + modal.order.city,
-                  ) +
-                  "&travelmode=driving"
-                }
+                href={mapsUrl([modal.order], routeOrigin(settings))}
                 target="_blank"
                 rel="noreferrer"
               >
