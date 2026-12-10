@@ -1,4 +1,26 @@
 const sw = self as unknown as ServiceWorkerGlobalScope;
+function notificationIcon(module: string, badge = false) {
+  const aliases = {
+    credits: "payments",
+    portfolio: "payments",
+    audit: "orders",
+  };
+  const name = aliases[module] || module;
+  const known = [
+    "orders",
+    "payments",
+    "deliveries",
+    "plant",
+    "inventory",
+    "catalog",
+    "analytics",
+    "days",
+    "settings",
+  ];
+  return known.includes(name)
+    ? `/notifications/${name}${badge ? "-badge" : ""}.png`
+    : "/icon-192.png";
+}
 const CACHE = "delipina-v1";
 const PRECACHE_ASSETS: string[] = [];
 sw.addEventListener("install", (e) =>
@@ -59,8 +81,8 @@ sw.addEventListener("push", (e) => {
   e.waitUntil(
     sw.registration.showNotification(d.title || "Delipiña", {
       body: d.body || "Toca para consultar el detalle.",
-      icon: "/icon-192.png",
-      badge: "/icon-192.png",
+      icon: notificationIcon(d.module),
+      badge: notificationIcon(d.module, true),
       tag:
         d.module === "orders" && d.targetId
           ? "order:" + d.targetId
@@ -117,7 +139,7 @@ sw.addEventListener("notificationclick", (e) => {
               body: [d.clientName, notice.statusLabel, d.deliveryWindow]
                 .filter(Boolean)
                 .join(" · "),
-              icon: "/icon-192.png",
+              icon: notificationIcon(d.module),
               tag: "order:" + d.targetId,
               data: {
                 ...d,
@@ -138,7 +160,7 @@ sw.addEventListener("notificationclick", (e) => {
             "No se completó la respuesta",
             {
               body: "Abre el pedido para revisar su estado antes de volver a intentar.",
-              icon: "/icon-192.png",
+              icon: notificationIcon(d.module),
               data: d,
             },
           );

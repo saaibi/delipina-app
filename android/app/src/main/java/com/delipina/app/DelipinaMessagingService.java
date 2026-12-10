@@ -22,6 +22,21 @@ public class DelipinaMessagingService extends FirebaseMessagingService {
             revisions.edit().putInt(id,revision).apply();
         }
     }
+    static int moduleIcon(String module){
+        if(module==null)return R.drawable.ic_notification;
+        switch(module){
+            case "orders":case "audit":return R.drawable.ic_notice_orders;
+            case "credits":case "payments":case "portfolio":return R.drawable.ic_notice_payments;
+            case "deliveries":return R.drawable.ic_notice_deliveries;
+            case "plant":return R.drawable.ic_notice_plant;
+            case "inventory":return R.drawable.ic_notice_inventory;
+            case "catalog":return R.drawable.ic_notice_catalog;
+            case "analytics":return R.drawable.ic_notice_analytics;
+            case "days":return R.drawable.ic_notice_days;
+            case "settings":return R.drawable.ic_notice_settings;
+            default:return R.drawable.ic_notification;
+        }
+    }
     static String tag(Map<String,String> data){return "orders".equals(data.get("module")) && !data.getOrDefault("targetId","").isEmpty() ? "order:"+data.get("targetId") : data.get("id");}
     static void show(Context context,Map<String,String> data){
         NotificationManager manager=(NotificationManager)context.getSystemService(Context.NOTIFICATION_SERVICE);
@@ -35,7 +50,7 @@ public class DelipinaMessagingService extends FirebaseMessagingService {
         if("orders".equals(data.get("module")) && !title.startsWith("No se")) title="pending".equals(data.get("status"))?("Pedido por frecuencia".equals(title)?title:"Nuevo pedido"):"Pedido";
         String body=data.getOrDefault("body","Toca para consultar el detalle.");
         var builder=new NotificationCompat.Builder(context,"orders")
-            .setSmallIcon(R.drawable.ic_notification).setColor(Color.rgb(22,64,46))
+            .setSmallIcon(moduleIcon(data.get("module"))).setColor(Color.rgb(22,64,46))
             .setContentTitle(client.isEmpty()?title:client+" · "+title)
             .setContentText(window.isEmpty()?body:window)
             .setSubText(data.getOrDefault("statusLabel","Delipiña"))

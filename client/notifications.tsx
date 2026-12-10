@@ -6,7 +6,7 @@ import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
 import Chip from "@mui/material/Chip";
 import AccessTime from "@mui/icons-material/AccessTime";
-import NotificationsOutlined from "@mui/icons-material/NotificationsOutlined";
+import { NotificationIcon } from "./notification-icons";
 import { StatusChip } from "./order-badges";
 const otherStates = {
   verified: "Verificado",
@@ -178,7 +178,7 @@ function Notice({
             direction="row"
             sx={{ alignItems: "center", gap: 1, minWidth: 0 }}
           >
-            <NotificationsOutlined color="primary" />
+            <NotificationIcon module={n.module} />
             <Typography sx={{ fontWeight: 700 }}>{title}</Typography>
           </Stack>
           {n.status && (
