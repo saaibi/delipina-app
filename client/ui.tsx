@@ -756,7 +756,7 @@ export function SecondaryActions({ role, user, onAction, settings }: any) {
             <SpeedDialAction
               key={name}
               icon={<Icon />}
-              slotProps={{ tooltip: { title: name } }}
+              slotProps={{ tooltip: { title: name, open: true } }}
               onClick={() => {
                 OPEN(false);
                 handler();
