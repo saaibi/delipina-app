@@ -206,6 +206,7 @@ export function SettingsView({
   onEditProduct,
   onToggleProduct,
   onRefresh,
+  onShowGuide,
 }: any) {
   const admin = user.role === "admin";
   const [userTab, UT] = useState("staff");
@@ -213,6 +214,13 @@ export function SettingsView({
   return (
     <div className="settings-sections">
       <Section title="General">
+        <Typography variant="h6">Guía de uso</Typography>
+        <Typography variant="body2" sx={{ mb: 1 }}>
+          Recorre los módulos disponibles para tu perfil, paso a paso.
+        </Typography>
+        <Button className="neutral" onClick={onShowGuide} sx={{ mb: 2 }}>
+          Ver guía
+        </Button>
         {admin && <ModuleSettings settings={settings} onSaved={onRefresh} />}
         <Typography variant="h6">Tamaño del texto</Typography>
         <Typography id="text-scale-label">

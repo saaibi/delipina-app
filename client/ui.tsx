@@ -363,6 +363,11 @@ const navFor = (user: any) => {
     ...(portfolio(user) ? [["payments", "Mi cartera", Payments]] : []),
   ];
 };
+export function moduleNavigation(user: any, settings: any) {
+  return navFor(user).filter((row) =>
+    isModuleEnabled(settings, featureForView(row[0] as string)),
+  );
+}
 export function Navigation({
   user,
   view,
@@ -376,9 +381,7 @@ export function Navigation({
   counts = {},
   settings,
 }: any) {
-  const nav = navFor(user).filter((row) =>
-    isModuleEnabled(settings, featureForView(row[0] as string)),
-  );
+  const nav = moduleNavigation(user, settings);
   const mobileNav = nav;
   const [profileAnchor, PROFILE] = useState<HTMLElement | null>(null);
   const initials = (user.name || user.email || "U")

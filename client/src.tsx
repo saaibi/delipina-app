@@ -1,3 +1,4 @@
+import { useGuide, GuidedTour } from "./guide";
 import {
   ProgramButton,
   ProgramOrderForm,
@@ -271,6 +272,7 @@ function App() {
       });
   }, [user?.id]);
   const push = usePushPreferences(user?.id, config);
+  const guide = useGuide(user, settings, loading);
   useEffect(() => {
     if (!user) return;
     const timer = setInterval(() => {
@@ -819,7 +821,15 @@ function App() {
           onLinked={() => window.dispatchEvent(new Event("native-push-linked"))}
         />
       )}
-      <PushPermissionPrompt controller={push} />
+      {!guide.open && <PushPermissionPrompt controller={push} />}
+      <GuidedTour
+        controller={guide}
+        onNavigate={(id) => {
+          M(null);
+          D(false);
+          navigateModule(id);
+        }}
+      />
 
       <Navigation
         settings={settings}
@@ -997,6 +1007,7 @@ function App() {
             />
           ) : view === "settings" ? (
             <SettingsView
+              onShowGuide={guide.start}
               {...{ user, push, settings, users, products, branches, accounts }}
               onAction={M}
               onEditUser={editUser}
