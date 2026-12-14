@@ -1,3 +1,4 @@
+import { profileNavigation } from "./ui";
 import { useGuide, GuidedTour } from "./guide";
 import {
   ProgramButton,
@@ -910,44 +911,49 @@ function App() {
               <div>
                 <small>DELIPIÑA / OPERACIÓN</small>
                 <h1>
-                  {view === "inventory"
-                    ? "Inventario"
-                    : view === "payments"
-                      ? client
-                        ? "Mi cartera"
-                        : "Cartera de clientes"
-                      : view === "recurrences"
-                        ? "Frecuencias"
-                        : view === "audit"
-                          ? "Trazabilidad"
-                          : view === "days"
-                            ? "Jornadas"
-                            : view === "analytics"
-                              ? "Inteligencia de negocio"
-                              : view === "users"
-                                ? "Usuarios"
-                                : view === "catalog"
-                                  ? "Catálogo"
-                                  : view === "settings"
-                                    ? "Ajustes"
-                                    : prep
-                                      ? plantAdmin
-                                        ? "Pedidos de planta"
-                                        : "Planta"
-                                      : client
-                                        ? "Mis pedidos"
-                                        : delivery
-                                          ? "Entregas"
-                                          : "Pedidos del día"}
+                  {(profileNavigation(user, settings).find(
+                    (row) => row[0] === view,
+                  )?.[1] as string) ||
+                    (view === "inventory"
+                      ? "Inventario"
+                      : view === "payments"
+                        ? client
+                          ? "Mi cartera"
+                          : "Cartera de clientes"
+                        : view === "recurrences"
+                          ? "Frecuencias"
+                          : view === "audit"
+                            ? "Trazabilidad"
+                            : view === "days"
+                              ? "Jornadas"
+                              : view === "analytics"
+                                ? "Inteligencia de negocio"
+                                : view === "users"
+                                  ? "Usuarios"
+                                  : view === "catalog"
+                                    ? "Catálogo"
+                                    : view === "settings"
+                                      ? "Ajustes"
+                                      : prep
+                                        ? plantAdmin
+                                          ? "Pedidos de planta"
+                                          : "Planta"
+                                        : client
+                                          ? "Mis pedidos"
+                                          : delivery
+                                            ? "Entregas"
+                                            : "Pedidos del día")}
                 </h1>
                 <p>
-                  {client && view === "payments"
-                    ? "Tus compras, tu saldo y tus abonos."
-                    : prep
-                      ? "Cantidades claras, entregas a tiempo."
-                      : client
-                        ? "Organiza tu próxima entrega."
-                        : "Cada pedido, en su momento."}
+                  {view === "settings" || view.startsWith("settings-")
+                    ? "Preferencias y administración de tu cuenta."
+                    : client && view === "payments"
+                      ? "Tus compras, tu saldo y tus abonos."
+                      : prep
+                        ? "Cantidades claras, entregas a tiempo."
+                        : client
+                          ? "Organiza tu próxima entrega."
+                          : "Cada pedido, en su momento."}
                 </p>
               </div>
               <div className="heading-actions">
@@ -1005,8 +1011,12 @@ function App() {
               onEditProduct={editProduct}
               onRefresh={() => run(() => refresh())}
             />
-          ) : view === "settings" ? (
+          ) : view === "settings" || view.startsWith("settings-") ? (
             <SettingsView
+              key={view}
+              section={
+                view === "settings" ? "general" : view.slice("settings-".length)
+              }
               onShowGuide={guide.start}
               {...{ user, push, settings, users, products, branches, accounts }}
               onAction={M}

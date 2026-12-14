@@ -7,7 +7,7 @@ import Button from "@mui/material/Button";
 import Typography from "@mui/material/Typography";
 import LinearProgress from "@mui/material/LinearProgress";
 import Box from "@mui/material/Box";
-import { moduleNavigation } from "./ui";
+import { moduleNavigation, profileNavigation } from "./ui";
 import { customer, has } from "./access";
 import { isModuleEnabled } from "../shared/modules";
 
@@ -40,7 +40,15 @@ export function guideSteps(user: any, settings: any) {
       ? "En la pestaña Frecuencias puedes revisar, editar o desactivar tus pedidos automáticos. Al crear un pedido puedes programar su repetición y, cuando se detecta un patrón, revisar la sugerencia de Programar."
       : "En Frecuencias revisas y administras los pedidos automáticos. Si se detecta una repetición en pedidos anteriores, Programar permite aceptar el pedido pendiente y crear la frecuencia después de revisar sus datos.",
     settings:
-      "Desde tu avatar puedes abrir Ajustes. En General encontrarás el tamaño del texto, las notificaciones y Ver guía para repetir este recorrido. Las demás secciones dependen de tu rol y permisos.",
+      "Desde tu avatar abre General para ajustar el tamaño del texto, las notificaciones o repetir este recorrido con Ver guía. Las secciones del perfil se abren directamente, sin desplegables.",
+    "settings-users":
+      "Administra clientes y usuarios internos desde las pestañas. Puedes crear o editar sus datos y acceder a sucursales, usuarios del negocio y precios especiales de cada cliente.",
+    "settings-schedule":
+      "Configura el horario de cada día, la anticipación y el origen del reparto. Los cambios se aplican al cálculo de los horarios de los pedidos.",
+    "settings-members":
+      "Administra las personas de tu negocio que pueden crear pedidos. Puedes activar o desactivar su acceso y decidir si pueden consultar la cartera.",
+    "settings-branches":
+      "Crea, edita o elimina las sucursales de tu negocio. Selecciona la ciudad y confirma la dirección y el punto en el mapa para facilitar las entregas.",
   };
   const rows = moduleNavigation(user, settings).map(([view, title]: any[]) => ({
     view,
@@ -59,11 +67,9 @@ export function guideSteps(user: any, settings: any) {
       description: descriptions.recurrences,
     });
   }
-  rows.push({
-    view: "settings",
-    title: "Ajustes",
-    description: descriptions.settings,
-  });
+  for (const [view, title] of profileNavigation(user, settings)) {
+    rows.push({ view, title, description: descriptions[view as string] });
+  }
   return rows;
 }
 export function useGuide(user: any, settings: any, loading: boolean) {

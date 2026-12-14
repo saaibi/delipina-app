@@ -9,6 +9,8 @@ test("Guía solo recorre módulos del rol y habilitados", () => {
     "recurrences",
     "payments",
     "settings",
+    "settings-members",
+    "settings-branches",
   ]);
   assert.deepEqual(ids({ role: "client_member", canViewPortfolio: false }), [
     "orders",
@@ -38,10 +40,11 @@ test("Guía solo recorre módulos del rol y habilitados", () => {
           analytics: false,
           catalog: false,
           inventory: false,
+          audit: false,
         },
       },
     ),
-    ["settings"],
+    ["settings", "settings-users", "settings-schedule"],
   );
   assert.ok(
     ids({ role: "admin" }, { enabledModules: { inventory: true } }).includes(
@@ -66,4 +69,33 @@ test("Cada paso tiene título e instrucciones para el perfil", () => {
       assert.ok(step.description.length > 40);
     }
   }
+});
+
+test("Menú del perfil conserva permisos y abre secciones independientes", async () => {
+  const { profileNavigation, moduleNavigation } =
+    await import("../client/ui.tsx");
+  const profile = (u, cfg = {}) => profileNavigation(u, cfg).map((r) => r[0]);
+  assert.deepEqual(profile({ role: "admin" }), [
+    "settings",
+    "settings-users",
+    "settings-schedule",
+    "audit",
+  ]);
+  assert.deepEqual(profile({ role: "custom", permissions: ["audit"] }), [
+    "settings",
+    "audit",
+  ]);
+  assert.deepEqual(
+    profile(
+      { role: "custom", permissions: ["audit"] },
+      { enabledModules: { audit: false } },
+    ),
+    ["settings"],
+  );
+  assert.deepEqual(profile({ role: "courier" }), ["settings"]);
+  assert.ok(
+    !moduleNavigation({ role: "custom", permissions: ["audit"] }, {}).some(
+      (r) => r[0] === "audit",
+    ),
+  );
 });

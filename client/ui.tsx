@@ -1,3 +1,4 @@
+import AccessTime from "@mui/icons-material/AccessTime";
 import { isModuleEnabled, featureForView } from "../shared/modules";
 import Warehouse from "@mui/icons-material/Warehouse";
 import Avatar from "@mui/material/Avatar";
@@ -349,7 +350,6 @@ const navFor = (user: any) => {
         ["inventory", "Inventario", Warehouse, "inventory"],
         ["payments", "Cartera", Payments, "portfolio"],
         ["analytics", "Análisis", Insights, "analytics"],
-        ["audit", "Trazabilidad", ReceiptLong, "audit"],
       ]
         .filter(
           (r) =>
@@ -367,6 +367,26 @@ export function moduleNavigation(user: any, settings: any) {
   return navFor(user).filter((row) =>
     isModuleEnabled(settings, featureForView(row[0] as string)),
   );
+}
+export function profileNavigation(user: any, settings: any) {
+  return [
+    ["settings", "General", Settings],
+    ...(user.role === "admin"
+      ? [
+          ["settings-users", "Clientes y usuarios", People],
+          ["settings-schedule", "Horarios", AccessTime],
+        ]
+      : []),
+    ...(has(user, "audit") && isModuleEnabled(settings, "audit")
+      ? [["audit", "Trazabilidad", ReceiptLong]]
+      : []),
+    ...(user.role === "client"
+      ? [
+          ["settings-members", "Usuarios de mi negocio", People],
+          ["settings-branches", "Sucursales y direcciones", AddLocationAlt],
+        ]
+      : []),
+  ];
 }
 export function Navigation({
   user,
@@ -488,18 +508,24 @@ export function Navigation({
               </Typography>
             </Box>
             <Divider />
-            <MenuItem
-              selected={view === "settings"}
-              onClick={() => {
-                PROFILE(null);
-                onNavigate("settings");
-              }}
-            >
-              <ListItemIcon>
-                <Settings fontSize="small" />
-              </ListItemIcon>
-              Ajustes
-            </MenuItem>
+            {profileNavigation(user, settings).map(
+              ([id, label, Icon]: any[]) => (
+                <MenuItem
+                  key={id}
+                  selected={view === id}
+                  onClick={() => {
+                    PROFILE(null);
+                    onNavigate(id);
+                  }}
+                >
+                  <ListItemIcon>
+                    <Icon fontSize="small" />
+                  </ListItemIcon>
+                  {label}
+                </MenuItem>
+              ),
+            )}
+            <Divider />
             <MenuItem
               onClick={() => {
                 PROFILE(null);

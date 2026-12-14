@@ -1,4 +1,3 @@
-import { isModuleEnabled } from "../shared/modules";
 import { ModuleSettings } from "./module-settings";
 import { LocationPicker } from "./location-picker";
 import Slider from "@mui/material/Slider";
@@ -6,16 +5,10 @@ import { readTextScale, saveTextScale } from "./text-scale";
 import { FeedbackSnackbar } from "./feedback";
 import { BranchManager } from "./branches";
 import { MembersEditor } from "./members";
-import { ServerTable } from "./server-table";
-import { has } from "./access";
 import { ProductCatalog } from "./product-editor";
 import React, { useState } from "react";
 import Tabs from "@mui/material/Tabs";
 import Tab from "@mui/material/Tab";
-import Accordion from "@mui/material/Accordion";
-import AccordionSummary from "@mui/material/AccordionSummary";
-import AccordionDetails from "@mui/material/AccordionDetails";
-import ExpandMore from "@mui/icons-material/ExpandMore";
 import FormControlLabel from "@mui/material/FormControlLabel";
 import Switch from "@mui/material/Switch";
 import Typography from "@mui/material/Typography";
@@ -35,25 +28,6 @@ const days = [
   "Sábado",
   "Domingo",
 ];
-function Section({ title, children }: any) {
-  return (
-    <Accordion
-      disableGutters
-      elevation={0}
-      sx={{
-        border: "1px solid #e0e6da",
-        mb: 2,
-        borderRadius: "10px!important",
-        "&:before": { display: "none" },
-      }}
-    >
-      <AccordionSummary expandIcon={<ExpandMore />}>
-        <Typography sx={{ fontWeight: 700 }}>{title}</Typography>
-      </AccordionSummary>
-      <AccordionDetails>{children}</AccordionDetails>
-    </Accordion>
-  );
-}
 export function ScheduleEditor({ settings, onSaved }: any) {
   const [origin, ORIGIN] = useState(settings.origin || ""),
     [originCity, OC] = useState(settings.originCity || "Bucaramanga"),
@@ -192,6 +166,7 @@ export function ScheduleEditor({ settings, onSaved }: any) {
   );
 }
 export function SettingsView({
+  section = "general",
   user,
   push,
   settings,
@@ -213,140 +188,125 @@ export function SettingsView({
   const [textScale, TS] = useState(readTextScale);
   return (
     <div className="settings-sections">
-      <Section title="General">
-        <Typography variant="h6">Guía de uso</Typography>
-        <Typography variant="body2" sx={{ mb: 1 }}>
-          Recorre los módulos disponibles para tu perfil, paso a paso.
-        </Typography>
-        <Button className="neutral" onClick={onShowGuide} sx={{ mb: 2 }}>
-          Ver guía
-        </Button>
-        {admin && <ModuleSettings settings={settings} onSaved={onRefresh} />}
-        <Typography variant="h6">Tamaño del texto</Typography>
-        <Typography id="text-scale-label">
-          Tamaño del texto · {textScale}%
-        </Typography>
-        <Slider
-          aria-labelledby="text-scale-label"
-          min={85}
-          max={130}
-          step={5}
-          value={textScale}
-          valueLabelDisplay="auto"
-          valueLabelFormat={(v) => `${v}%`}
-          onChange={(_, value) => {
-            const next = Number(value);
-            TS(next);
-            saveTextScale(next);
-          }}
-          sx={{ mt: 2, maxWidth: 420 }}
-        />
-        <Typography variant="body2">
-          Se aplica al instante y se guarda en este dispositivo.
-        </Typography>
-        <Button
-          className="neutral"
-          onClick={() => {
-            TS(100);
-            saveTextScale(100);
-          }}
-        >
-          Restablecer a 100%
-        </Button>
-        <NotificationSettings controller={push} />
-        <span>
-          <a href="/mapas-privacidad.html" target="_blank" rel="noreferrer">
-            Privacidad de mapas
-          </a>{" "}
-          ·{" "}
-          <a href="/mapas-condiciones.html" target="_blank" rel="noreferrer">
-            Condiciones de mapas
-          </a>
-        </span>
-      </Section>
-      {admin && (
-        <>
-          <Section title="Usuarios y acceso">
-            <Tabs
-              value={userTab}
-              onChange={(_, v) => UT(v)}
-              aria-label="Tipo de usuarios"
-            >
-              <Tab value="staff" label="Usuarios internos" />
-              <Tab value="clients" label="Clientes" />
-            </Tabs>
-            <p>
-              {userTab === "staff"
-                ? "Administrador, planta, mensajero y usuarios personalizados."
-                : "Clientes y acceso a sus pedidos."}
-            </p>
-            <Button
-              onClick={() => onAction({ kind: "createUser", group: userTab })}
-            >
-              {userTab === "staff" ? "Crear usuario interno" : "Crear cliente"}
-            </Button>
-            <ManagementTable
-              kind={userTab === "clients" ? "clients" : "users"}
-              key={userTab}
-              rows={users
-                .map((u) => ({
-                  ...u,
-                  balance: accounts.find((a) => a.id === u.id)?.balance || 0,
-                }))
-                .filter((u) =>
-                  userTab === "clients"
-                    ? u.role === "client"
-                    : !["client", "client_member"].includes(u.role),
-                )}
-              onMembers={(u) => onAction({ kind: "members", clientId: u.id })}
-              onBranches={(u) => onAction({ kind: "branches", clientId: u.id })}
-              onPayments={(u) =>
-                onAction({ kind: "paymentHistory", client: u })
-              }
-              onPrices={(u) => onAction({ kind: "price", clientId: u.id })}
-              onEdit={onEditUser}
-              onRemove={onRemoveUser}
-              onRestore={onRestoreUser}
-            />
-          </Section>
-          <Section title="Horario, cierre y anticipación">
-            {settings && (
-              <ScheduleEditor settings={settings} onSaved={onRefresh} />
-            )}
-          </Section>
-        </>
+      {section === "general" && (
+        <section className="panel">
+          <Typography variant="h6">Guía de uso</Typography>
+          <Typography variant="body2" sx={{ mb: 1 }}>
+            Recorre los módulos disponibles para tu perfil, paso a paso.
+          </Typography>
+          <Button className="neutral" onClick={onShowGuide} sx={{ mb: 2 }}>
+            Ver guía
+          </Button>
+          {admin && <ModuleSettings settings={settings} onSaved={onRefresh} />}
+          <Typography variant="h6">Tamaño del texto</Typography>
+          <Typography id="text-scale-label">
+            Tamaño del texto · {textScale}%
+          </Typography>
+          <Slider
+            aria-labelledby="text-scale-label"
+            min={85}
+            max={130}
+            step={5}
+            value={textScale}
+            valueLabelDisplay="auto"
+            valueLabelFormat={(v) => `${v}%`}
+            onChange={(_, value) => {
+              const next = Number(value);
+              TS(next);
+              saveTextScale(next);
+            }}
+            sx={{ mt: 2, maxWidth: 420 }}
+          />
+          <Typography variant="body2">
+            Se aplica al instante y se guarda en este dispositivo.
+          </Typography>
+          <Button
+            className="neutral"
+            onClick={() => {
+              TS(100);
+              saveTextScale(100);
+            }}
+          >
+            Restablecer a 100%
+          </Button>
+          <NotificationSettings controller={push} />
+          <span>
+            <a href="/mapas-privacidad.html" target="_blank" rel="noreferrer">
+              Privacidad de mapas
+            </a>{" "}
+            ·{" "}
+            <a href="/mapas-condiciones.html" target="_blank" rel="noreferrer">
+              Condiciones de mapas
+            </a>
+          </span>
+        </section>
       )}
-      {has(user, "audit") && isModuleEnabled(settings, "audit") && (
-        <Section title="Trazabilidad">
-          <ServerTable kind="audit" />
-        </Section>
-      )}
-      {admin && (
-        <Section title="Pagos en línea">
+      {admin && section === "users" && (
+        <section className="panel">
+          <Tabs
+            value={userTab}
+            onChange={(_, v) => UT(v)}
+            aria-label="Tipo de usuarios"
+          >
+            <Tab value="staff" label="Usuarios internos" />
+            <Tab value="clients" label="Clientes" />
+          </Tabs>
           <p>
-            PSE, Nequi y Bancolombia: cuenta de comercio pendiente. Los pagos
-            actuales son registros de cobro; las transferencias requieren
-            verificación administrativa. La aprobación automática estará
-            disponible cuando se configure una pasarela.
+            {userTab === "staff"
+              ? "Administrador, planta, mensajero y usuarios personalizados."
+              : "Clientes y acceso a sus pedidos."}
           </p>
-          <a href="https://wompi.co" target="_blank" rel="noreferrer">
-            Consultar Wompi
-          </a>
-        </Section>
+          <Button
+            onClick={() => onAction({ kind: "createUser", group: userTab })}
+          >
+            {userTab === "staff" ? "Crear usuario interno" : "Crear cliente"}
+          </Button>
+          <ManagementTable
+            kind={userTab === "clients" ? "clients" : "users"}
+            key={userTab}
+            rows={users
+              .map((u) => ({
+                ...u,
+                balance: accounts.find((a) => a.id === u.id)?.balance || 0,
+              }))
+              .filter((u) =>
+                userTab === "clients"
+                  ? u.role === "client"
+                  : !["client", "client_member"].includes(u.role),
+              )}
+            onMembers={(u) => onAction({ kind: "members", clientId: u.id })}
+            onBranches={(u) => onAction({ kind: "branches", clientId: u.id })}
+            onPayments={(u) => onAction({ kind: "paymentHistory", client: u })}
+            onPrices={(u) => onAction({ kind: "price", clientId: u.id })}
+            onEdit={onEditUser}
+            onRemove={onRemoveUser}
+            onRestore={onRestoreUser}
+          />
+        </section>
       )}
-      {user.role === "client" && (
-        <Section title="Usuarios de mi negocio">
+      {admin && section === "schedule" && (
+        <section className="panel">
+          <Typography variant="h6" sx={{ mb: 2 }}>
+            Horario, cierre y anticipación
+          </Typography>
+          {settings && (
+            <ScheduleEditor settings={settings} onSaved={onRefresh} />
+          )}
+        </section>
+      )}
+      {user.role === "client" && section === "members" && (
+        <section className="panel">
           <MembersEditor />
-        </Section>
+        </section>
       )}
-      {user.role === "client" && (
-        <Section title="Sucursales y direcciones">
+      {user.role === "client" && section === "branches" && (
+        <section className="panel">
           <BranchManager
             clientId={user.id}
             branches={branches}
             onSaved={onRefresh}
           />
-        </Section>
+        </section>
       )}
     </div>
   );
