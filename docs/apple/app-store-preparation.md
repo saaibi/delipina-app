@@ -1,6 +1,6 @@
 # Delipiña: preparación para Apple
 
-Estado: registro creado y verificado en App Store Connect el 23 de diciembre de 2026. Delipiña iOS 1.0 figura como **Prepare for Submission**. La compilación **1.0 (1)** se subió correctamente desde el Organizador de Xcode. Procesada y visible en TestFlight con estado **Missing Compliance**: falta completar la declaración de cifrado. No se ha enviado a App Review.
+Estado: registro creado y verificado en App Store Connect el 23 de diciembre de 2026. Delipiña iOS 1.0 figura como **Prepare for Submission**. La compilación **1.0 (1)** se subió correctamente desde el Organizador de Xcode. Procesada y visible en TestFlight con estado **Ready to Submit**. La declaración de cifrado se guardó con autorización del titular, indicando que por ahora no se distribuirá en Francia. No se ha enviado a App Review.
 
 ## Registro confirmado en Apple
 
@@ -109,3 +109,7 @@ La sincronización de Capacitor y una compilación sin firma no equivalen a una 
 - Declaración preparada como algoritmos estándar fuera del sistema operativo. El siguiente paso pregunta si la app se distribuirá en Francia. Pendiente confirmación del titular; todavía no se guardó esa declaración.
 - Referencia oficial: https://developer.apple.com/help/app-store-connect/reference/app-information/export-compliance-documentation-for-encryption
 - Todavía no se han creado grupos ni enviado invitaciones a testers.
+
+## Declaración de cifrado completada
+
+El titular autorizó guardar la declaración de algoritmos estándar y responder **No** a distribución en Francia. Se guardó en App Store Connect y se comprobó que build 1 cambió de **Missing Compliance** a **Ready to Submit**, con 90 días de vigencia mostrados por Apple. No se modificó la lista de países de venta ni se enviaron invitaciones: la respuesta corresponde a la declaración de cifrado del build. La app todavía no está publicada en App Store ni enviada a revisión pública. El siguiente paso es configurar los grupos y testers autorizados.
