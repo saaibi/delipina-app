@@ -128,7 +128,15 @@ export function NotificationFeed({ refreshToken, ...props }: any) {
         }}
         variant="fullWidth"
         aria-label="Filtrar notificaciones"
-        sx={{ mb: 2, minHeight: 48 }}
+        sx={{
+          mb: 2,
+          minHeight: 56,
+          "&& .MuiTab-root": { fontWeight: 700, color: "text.secondary" },
+          "&& .MuiTab-root.Mui-selected": {
+            backgroundColor: "transparent !important",
+            color: "primary.main",
+          },
+        }}
       >
         {[
           ["all", "Todas", totals.total],
@@ -144,7 +152,26 @@ export function NotificationFeed({ refreshToken, ...props }: any) {
                 showZero
                 max={9999}
                 color="primary"
-                sx={{ px: 1.5, "& .MuiBadge-badge": { right: -4 } }}
+                sx={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 1,
+                  "& .MuiBadge-badge": {
+                    position: "static",
+                    transform: "none",
+                    minWidth: 26,
+                    height: 26,
+                    borderRadius: "50%",
+                    px: 0.75,
+                    fontWeight: 700,
+                    fontSize: "0.8rem",
+                    bgcolor: filter === value ? "primary.main" : "#e6eee1",
+                    color:
+                      filter === value
+                        ? "primary.contrastText"
+                        : "primary.main",
+                  },
+                }}
               >
                 {label}
               </Badge>
