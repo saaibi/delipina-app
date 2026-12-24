@@ -1639,3 +1639,48 @@ test("Eliminación propia exige confirmación, retira sesiones y conserva el pla
   assert.equal((await request(app).post("/api/auth/account/delete").set("Origin",origin).set("Cookie","session="+appleToken).send({confirmation:"ELIMINAR"})).status,409);
   assert.equal((await pool.query("SELECT active FROM users WHERE id=$1",[appleId])).rows[0].active,true);
 });
+
+test("Demo: credencial propia, aislamiento real y operaciones sintéticas", async () => {
+  process.env.REVIEW_DEMO_ENABLED = "true";
+  process.env.REVIEW_DEMO_PASSWORD_SHA256 = (await import("node:crypto")).createHash("sha256").update("test-review-secret").digest("hex");
+  const login = (password="test-review-secret", role="admin") => request(app).post("/api/auth/demo").set("Origin",origin).send({email:"revision@delipina.demo", password, role});
+  const sentinel = randomUUID();
+  await pool.query("INSERT INTO users(id,email,name,role) VALUES($1,$2,'Dato privado de producción','admin')",[sentinel,sentinel+"@private.test"]);
+  assert.equal((await login("wrong")).status,401);
+  const result = await login();
+  assert.equal(result.status,200,JSON.stringify(result.body));
+  assert.equal(result.body.demo,true);
+  const cookie = result.headers["set-cookie"][0].split(";")[0];
+  assert.match(cookie,/^session=demo_/);
+  const call=(method,path,body?)=>request(app)[method]("/api"+path).set("Origin",origin).set("Cookie",cookie).send(body);
+  const users=await call("get","/users");
+  assert.equal(users.status,200,JSON.stringify(users.body));
+  assert.equal(users.body.some(u=>u.id===sentinel),false);
+  assert.equal(users.body.length,4);
+  assert.equal((await pool.query("SELECT id FROM users WHERE email='admin@demo.invalid'")).rowCount,0);
+  const orders=await call("get","/orders");
+  assert.equal(orders.status,200,JSON.stringify(orders.body));
+  assert.equal(orders.body.length,12);
+  const settings=await call("get","/settings"); assert.equal(settings.status,200);
+  const pending=orders.body.find(o=>o.status==='pending');
+  const confirmed=await call("post", "/orders/"+pending.id+"/action", {action:"confirm"});
+  assert.equal(confirmed.status,200,JSON.stringify(confirmed.body));
+  assert.equal((await pool.query("SELECT 1 FROM orders WHERE id=$1",[pending.id])).rowCount,0);
+  assert.equal((await call("get","/orders")).body.find(o=>o.id===pending.id).status,"confirmed");
+  assert.equal((await call("get","/maintenance/preview")).status,403);
+  const { reviewContext }=await import("../dist-server/review-context.js");
+  const { reviewDatabase }=await import("../dist-server/review-demo.js");
+  await reviewContext.run(await reviewDatabase(),async()=>{
+    await assert.rejects(pool.query('SELECT * FROM delipina.users'),/demostración/);
+  });
+
+  assert.equal((await call("get","/native-push/device")).status,403);
+  assert.equal((await call("post","/push",{})).status,403);
+  assert.equal((await call("get","/me")).body.demo,true);
+  assert.equal((await pool.query("SELECT 1 FROM users WHERE id=$1",[sentinel])).rowCount,1);
+  assert.equal((await request(app).get("/api/orders").set("Cookie","session="+cookie.slice(13))).status,401);
+  process.env.REVIEW_DEMO_ENABLED="false";
+  assert.equal((await call("get","/me")).status,401);
+  delete process.env.REVIEW_DEMO_ENABLED;
+  delete process.env.REVIEW_DEMO_PASSWORD_SHA256;
+});

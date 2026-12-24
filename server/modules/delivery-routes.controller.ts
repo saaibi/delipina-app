@@ -1,3 +1,4 @@
+import { isReviewRequest } from "../review-context.js";
 import { configuredOriginPoint } from "../../shared/origin-point.js";
 import { Controller, Get, Req, HttpCode } from "@nestjs/common";
 import { auth } from "../domain.js";
@@ -57,6 +58,7 @@ export class DeliveryRoutesController {
         let matrix;
         try {
           if (
+            isReviewRequest() ||
             process.env.ROUTING_DISABLE_NETWORK === "true" ||
             Date.now() > deadline
           )

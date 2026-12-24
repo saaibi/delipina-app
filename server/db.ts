@@ -1,4 +1,5 @@
 import pg from "pg";
+import { reviewContext } from "./review-context.js";
 export const databaseSchema = process.env.DATABASE_SCHEMA || "delipina";
 export function schemaIdentifier(value: string) {
   if (
@@ -19,18 +20,22 @@ const connections = new pg.Pool({
       ? 1
       : Number(process.env.PG_POOL_MAX || 3),
 });
+export async function connectSchema(schema: string) {
+  const client = await connections.connect();
+  try {
+    await client.query(
+      `SET search_path TO ${schemaIdentifier(schema)}, pg_catalog`,
+    );
+    return client;
+  } catch (error) {
+    client.release();
+    throw error;
+  }
+}
 export const pool = {
   async connect() {
-    const client = await connections.connect();
-    try {
-      await client.query(
-        `SET search_path TO ${schemaIdentifier(databaseSchema)}, pg_catalog`,
-      );
-      return client;
-    } catch (e) {
-      client.release();
-      throw e;
-    }
+    const review = reviewContext.getStore();
+    return review ? review.connect() : connectSchema(databaseSchema);
   },
   async query(sql: string, values?: any[]) {
     const client = await this.connect();

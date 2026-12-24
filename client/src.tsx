@@ -1,3 +1,4 @@
+import { ReviewLogin } from "./review-login";
 import { AppleWebButton } from "./apple-web";
 import { profileNavigation } from "./ui";
 import { useGuide, GuidedTour } from "./guide";
@@ -272,7 +273,7 @@ function App() {
         M({ kind: "orderDetail", order: await api("/orders/" + order) });
       });
   }, [user?.id]);
-  const push = usePushPreferences(user?.id, config);
+  const push = usePushPreferences(user?.demo ? undefined : user?.id, config);
   const guide = useGuide(user, settings, loading);
   useEffect(() => {
     if (!user) return;
@@ -429,6 +430,10 @@ function App() {
   }, [user?.id]);
   useEffect(() => {
     if (!user) return;
+    if (user.demo) {
+      const timer = setInterval(() => { if (!document.hidden) void run(() => refresh()); }, 15000);
+      return () => clearInterval(timer);
+    }
     if (nativeApp) {
       let active = true;
       const refreshNow = () => {
@@ -762,6 +767,7 @@ function App() {
         {!config?.googleClientId && (
           <p>El ingreso con Google requiere configurar el proyecto OAuth.</p>
         )}
+        {config?.reviewDemo && <ReviewLogin onSuccess={enter} />}
         {config?.devAuth && (
           <section>
             <small>ENTORNO LOCAL · DATOS FICTICIOS</small>
@@ -842,7 +848,7 @@ function App() {
           S("");
         }}
       />
-      {!nativeApp && (
+      {!nativeApp && !user.demo && (
         <NativePair
           userId={user?.id}
           onLinked={() => window.dispatchEvent(new Event("native-push-linked"))}
@@ -894,13 +900,14 @@ function App() {
         onAction={M}
         settings={settings}
       />
+      {user.demo && <Alert severity="info" sx={{ mx: 2, mt: 1 }}>Demostración · Datos ficticios · Sin operaciones reales</Alert>}
       <WorkspaceDialog full={prep && full} onClose={() => F(false)}>
         <main
           className={
             prep && full ? "workspace plant-workspace-full" : "workspace"
           }
         >
-          {delivery && (
+          {delivery && !user.demo && (
             <GPS
               active={orders.some(
                 (o) =>

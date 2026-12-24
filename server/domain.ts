@@ -1,3 +1,6 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+import { isReviewRequest } from "./review-context.js";
+import { reviewMiddleware } from "./review-demo.js";
 import { assertFeature } from "./module-gates.js";
 import { notificationPayload } from "./notification-payload.js";
 import { maintainGoogleLocations } from "./google-locations.js";
@@ -23,6 +26,7 @@ export function setIO(value) {
 }
 export const safeUser = (u) => ({
   id: u.id,
+  demo: isReviewRequest(),
   name: u.name,
   role: u.role,
   email: u.email,
@@ -84,7 +88,8 @@ export const auth = (req, roles = undefined) => {
   return req.user;
 };
 export async function login(res, u) {
-  const token = randomBytes(32).toString("hex");
+  const token =
+    (isReviewRequest() ? "demo_" : "") + randomBytes(32).toString("hex");
   await pool.query(
     "INSERT INTO sessions VALUES($1,$2,now()+interval '7 days')",
     [token, u.id],
@@ -109,12 +114,14 @@ export const text = (v, max = 500) => {
 };
 export const notify = notifyOrder;
 export async function broadcast() {
+  if (isReviewRequest()) return;
   // Never send order data through a role room; clients refetch authorized state.
   io?.emit("refresh");
   await dispatchPush();
 }
 export let pushing = false;
 export async function dispatchPush() {
+  if (isReviewRequest()) return;
   if (pushing) return;
   pushing = true;
   try {
@@ -210,6 +217,7 @@ export function configureApp(app: any) {
   });
   app.use(express.json({ limit: "12mb" }));
   app.use(cookieParser());
+  app.use(reviewMiddleware);
   app.use(async (req, res, next) => {
     try {
       req.user = await session(req.cookies.session);
@@ -224,11 +232,11 @@ export function configureApp(app: any) {
         req.path.startsWith("/api/") &&
         !req.path.startsWith("/api/health")
       ) {
-        await maintainGoogleLocations();
+        if (!isReviewRequest()) await maintainGoogleLocations();
         const changed = await ensureBusinessClock();
-        if (process.env.DISABLE_AUTOMATIC_JOBS !== "true")
+        if (!isReviewRequest() && process.env.DISABLE_AUTOMATIC_JOBS !== "true")
           void ensureRecurrences().catch(() => {});
-        if (changed) {
+        if (changed && !isReviewRequest()) {
           io?.emit("refresh");
           void dispatchPush();
         }
@@ -244,15 +252,23 @@ export function configureApp(app: any) {
       )
         fail(403, "Origen no permitido");
       if (req.user && !["GET", "HEAD", "OPTIONS"].includes(req.method))
-        res.once("finish", () => {
-          if (res.statusCode < 400)
-            void pool
-              .query(
-                "INSERT INTO audit(actor_id,action,entity_type,entity_id,details) VALUES($1,$2,'api',$3,$4)",
-                [req.user.id, req.method, req.path, { status: res.statusCode }],
-              )
-              .catch(() => {});
-        });
+        res.once(
+          "finish",
+          AsyncLocalStorage.bind(() => {
+            if (res.statusCode < 400)
+              void pool
+                .query(
+                  "INSERT INTO audit(actor_id,action,entity_type,entity_id,details) VALUES($1,$2,'api',$3,$4)",
+                  [
+                    req.user.id,
+                    req.method,
+                    req.path,
+                    { status: res.statusCode },
+                  ],
+                )
+                .catch(() => {});
+          }),
+        );
       next();
     } catch (e) {
       next(e);

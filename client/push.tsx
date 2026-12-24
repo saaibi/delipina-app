@@ -53,6 +53,7 @@ export function usePushPreferences(
     };
   }, [userId]);
   async function activate(requestPermission = false) {
+    if (!userId) return;
     E("");
     try {
       if (nativeApp) {
@@ -110,6 +111,7 @@ export function usePushPreferences(
     }
   }
   async function disable() {
+    if (!userId) return;
     try {
       if (nativeId()) {
         await api("/native-push/device", {
@@ -197,7 +199,8 @@ export function usePushPreferences(
     ask,
     error,
     available:
-      nativeApp || !!nativeId() || (available() && !!config?.vapidPublicKey),
+      !!userId &&
+      (nativeApp || !!nativeId() || (available() && !!config?.vapidPublicKey)),
     activate: () => activate(true),
     disable,
     dismiss() {

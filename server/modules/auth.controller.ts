@@ -1,3 +1,4 @@
+import { reviewAvailable, reviewUser } from "../review-demo.js";
 import { requestAccountDeletion } from "../account-deletion.js";
 import {
   Controller,
@@ -41,11 +42,17 @@ export class AuthController {
   @HttpCode(200)
   async getConfig(@Req() req: any, @Res({ passthrough: true }) res: Response) {
     return {
+      reviewDemo: reviewAvailable(),
       appleWeb: appleWebConfig(),
       googleClientId: process.env.GOOGLE_CLIENT_ID || null,
       devAuth: !production && process.env.DEV_AUTH === "true",
       vapidPublicKey: process.env.VAPID_PUBLIC_KEY || null,
     };
+  }
+  @Post("auth/demo")
+  @HttpCode(200)
+  async demo(@Req() req: any, @Res({ passthrough: true }) res: Response) {
+    return login(res, await reviewUser(req.body.role));
   }
   @Post("auth/dev")
   @HttpCode(200)
