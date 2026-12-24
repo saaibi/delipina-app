@@ -9,7 +9,8 @@ import {
 import { proposedNextDay } from "../shared/frequency-pattern";
 import { InventoryView } from "./inventory";
 import { isModuleEnabled, featureForView } from "../shared/modules";
-import { nativeApp, NativeBridge } from "./native";
+import { nativeApp, nativeIOS, NativeBridge } from "./native";
+import AppleIcon from "@mui/icons-material/Apple";
 import GoogleIcon from "@mui/icons-material/Google";
 import { NativePair } from "./native-pair";
 import Accordion from "@mui/material/Accordion";
@@ -732,6 +733,25 @@ function App() {
           </Button>
         ) : (
           <div id="google" />
+        )}
+        {nativeIOS && (
+          <Button
+            variant="contained"
+            sx={{
+              backgroundColor: "#000",
+              color: "#fff",
+              "&:hover": { backgroundColor: "#222" },
+              mt: 1,
+            }}
+            onClick={() =>
+              run(async () => {
+                await enter(await NativeBridge.signInApple());
+              })
+            }
+          >
+            <AppleIcon sx={{ mr: 1 }} />
+            Iniciar sesión con Apple
+          </Button>
         )}
         {!config?.googleClientId && (
           <p>El ingreso con Google requiere configurar el proyecto OAuth.</p>

@@ -12,6 +12,7 @@ import {
 import type { Response } from "express";
 import { pool, tx, fail } from "../db.js";
 import { randomUUID, randomBytes, createHash } from "node:crypto";
+import { verifyAppleIdentity } from "../apple-auth.js";
 import { OAuth2Client } from "google-auth-library";
 import {
   production,
@@ -131,6 +132,125 @@ export class AuthController {
       ).rowCount
     )
       fail(403, "Cliente no disponible");
+    return login(res, u);
+  }
+  @Post("auth/apple/challenge")
+  @HttpCode(200)
+  async appleChallenge() {
+    const nonce = randomBytes(32).toString("hex");
+    await pool.query(
+      "DELETE FROM apple_login_challenges WHERE expires_at<=now()",
+    );
+    await pool.query(
+      "INSERT INTO apple_login_challenges VALUES($1,now()+interval '5 minutes')",
+      [nonce],
+    );
+    return { nonce };
+  }
+  @Post("auth/apple")
+  @HttpCode(200)
+  async postAuthApple(
+    @Req() req: any,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const { nonce, credential } = req.body || {};
+    if (typeof nonce !== "string" || !/^[a-f0-9]{64}$/.test(nonce))
+      fail(401, "Vuelve a iniciar el acceso con Apple");
+    if (
+      !(
+        await pool.query(
+          "SELECT 1 FROM apple_login_challenges WHERE nonce=$1 AND expires_at>now()",
+          [nonce],
+        )
+      ).rowCount
+    )
+      fail(401, "El acceso con Apple expiró; intenta nuevamente");
+    let identity;
+    try {
+      identity = await verifyAppleIdentity(credential, nonce);
+    } catch {
+      fail(401, "No fue posible verificar el acceso con Apple");
+    }
+    const u = await tx(async (c) => {
+      if (
+        !(
+          await c.query(
+            "DELETE FROM apple_login_challenges WHERE nonce=$1 AND expires_at>now() RETURNING nonce",
+            [nonce],
+          )
+        ).rowCount
+      )
+        fail(401, "El acceso con Apple ya fue utilizado");
+      await c.query("SELECT pg_advisory_xact_lock(hashtext($1))", [
+        identity.email,
+      ]);
+      let user = (
+        await c.query("SELECT * FROM users WHERE apple_sub=$1 FOR UPDATE", [
+          identity.sub,
+        ])
+      ).rows[0];
+      if (req.user) {
+        if (user && user.id !== req.user.id)
+          fail(409, "Esta cuenta de Apple ya está vinculada a otro usuario");
+        const current = (
+          await c.query(
+            "SELECT * FROM users WHERE id=$1 AND active FOR UPDATE",
+            [req.user.id],
+          )
+        ).rows[0];
+        if (!current || current.deleted_at || current.purged_at)
+          fail(403, "Cuenta no disponible");
+        if (current.apple_sub && current.apple_sub !== identity.sub)
+          fail(409, "Tu usuario ya tiene otra cuenta de Apple vinculada");
+        user = (
+          await c.query(
+            "UPDATE users SET apple_sub=$2 WHERE id=$1 RETURNING *",
+            [current.id, identity.sub],
+          )
+        ).rows[0];
+      }
+      if (!user) {
+        if (
+          (
+            await c.query("SELECT id FROM users WHERE email=$1", [
+              identity.email,
+            ])
+          ).rowCount
+        )
+          fail(
+            409,
+            "Ya existe una cuenta con ese correo. Ingresa con Google y vincula Apple desde Ajustes generales.",
+          );
+        const name =
+          typeof req.body.name === "string"
+            ? req.body.name.trim().slice(0, 120)
+            : "";
+        user = (
+          await c.query(
+            "INSERT INTO users(id,email,name,role,apple_sub) VALUES($1,$2,$3,'client',$4) RETURNING *",
+            [
+              randomUUID(),
+              identity.email,
+              name || "Cliente Apple",
+              identity.sub,
+            ],
+          )
+        ).rows[0];
+      }
+      if (!user.active || user.deleted_at || user.purged_at)
+        fail(403, "Cuenta no disponible");
+      if (
+        user.role === "client_member" &&
+        !(
+          await c.query(
+            "SELECT id FROM users WHERE id=$1 AND role='client' AND active",
+            [user.client_account_id],
+          )
+        ).rowCount
+      )
+        fail(403, "Cliente no disponible");
+      return user;
+    });
     return login(res, u);
   }
   @Post("logout")

@@ -42,7 +42,7 @@ export async function purgeExpiredUsers(force = false): Promise<number> {
         await c.query("RELEASE SAVEPOINT delete_user");
         if (e.code !== "23503") throw e;
         await c.query(
-          "UPDATE users SET email=$2,name='Usuario eliminado',google_sub=NULL,avatar_url=NULL,permissions='[]',active=false,purged_at=now(),credit_limit=credit_used WHERE id=$1",
+          "UPDATE users SET email=$2,name='Usuario eliminado',google_sub=NULL,apple_sub=NULL,avatar_url=NULL,permissions='[]',active=false,purged_at=now(),credit_limit=credit_used WHERE id=$1",
           [u.id, "eliminado-" + randomUUID() + "@deleted.invalid"],
         );
       }

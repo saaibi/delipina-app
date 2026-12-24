@@ -1,7 +1,7 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import request from "supertest";
-import { randomUUID } from "node:crypto";
+import { randomUUID, generateKeyPairSync, sign } from "node:crypto";
 import { createApp } from "../dist-server/app.js";
 process.env.DISABLE_AUTOMATIC_JOBS="true";
 process.env.ROUTING_DISABLE_NETWORK="true";
@@ -1476,4 +1476,44 @@ test('Cambiar origen sin seleccionar coordenadas retira el punto anterior y los 
   let settings=(await call('admin','get','/settings')).body;assert.equal(settings.originLocation.address,'Bodega en Girón');assert.equal(settings.originLocation.city,'Girón');
   const payload={...settings,origin:'Otra bodega',originLocation:undefined};assert.equal((await call('admin','put','/settings',payload)).status,200);settings=(await call('admin','get','/settings')).body;assert.equal(settings.originLocation,null);
  }finally{await call('admin','put','/settings',previous);}
+});
+
+
+test("Apple: registro, reingreso, reto de un solo uso, vinculación y cuentas inactivas", async () => {
+  const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const jwk = { ...publicKey.export({ format: "jwk" }), kid: "apple-test", alg: "RS256", use: "sig" };
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (url, init) => String(url) === "https://appleid.apple.com/auth/keys" ? new Response(JSON.stringify({ keys: [jwk] }), { status: 200 }) : originalFetch(url, init)) as typeof fetch;
+  const apple = async (sub: string, email: string, cookie?: string, existingNonce?: string) => {
+    const nonce = existingNonce || (await request(app).post("/api/auth/apple/challenge").set("Origin", origin).send({})).body.nonce;
+    assert.match(nonce, /^[a-f0-9]{64}$/);
+    const now = Math.floor(Date.now()/1000);
+    const header = Buffer.from(JSON.stringify({alg:"RS256",kid:"apple-test"})).toString("base64url");
+    const payload = Buffer.from(JSON.stringify({iss:"https://appleid.apple.com",aud:"com.delipina.app",sub,email,email_verified:true,nonce,iat:now,exp:now+600})).toString("base64url");
+    const message = header+"."+payload;
+    const credential = message+"."+sign("RSA-SHA256",Buffer.from(message),privateKey).toString("base64url");
+    let r = request(app).post("/api/auth/apple").set("Origin",origin);
+    if(cookie) r=r.set("Cookie",cookie);
+    return {response:await r.send({credential,nonce,name:"Cliente Apple prueba"}),nonce};
+  };
+  try {
+    const email = randomUUID()+"@privaterelay.appleid.com", sub = randomUUID();
+    const first = await apple(sub,email);
+    assert.equal(first.response.status,200,JSON.stringify(first.response.body));
+    assert.equal(first.response.body.role,"client");
+    assert.ok(first.response.headers["set-cookie"]);
+    assert.equal((await apple(sub,email,undefined,first.nonce)).response.status,401);
+    assert.equal((await apple(sub,email)).response.body.id,first.response.body.id);
+    assert.equal((await apple(randomUUID(),"admin@demo.test")).response.status,409);
+    await login("admin");
+    const adminSub = randomUUID();
+    const linked = await apple(adminSub,"admin-apple@privaterelay.appleid.com",users.admin.cookie);
+    assert.equal(linked.response.status,200,JSON.stringify(linked.response.body));
+    assert.equal(linked.response.body.id,users.admin.id);
+    assert.equal(linked.response.body.role,"admin");
+    assert.equal((await apple(adminSub,"admin-apple@privaterelay.appleid.com")).response.body.id,users.admin.id);
+    assert.equal((await apple(sub,email,users.admin.cookie)).response.status,409);
+    await pool.query("UPDATE users SET active=false WHERE id=$1",[first.response.body.id]);
+    assert.equal((await apple(sub,email)).response.status,403);
+  } finally { globalThis.fetch=originalFetch; }
 });

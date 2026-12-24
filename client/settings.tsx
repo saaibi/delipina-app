@@ -1,3 +1,5 @@
+import { nativeIOS, NativeBridge } from "./native";
+import AppleIcon from "@mui/icons-material/Apple";
 import { ModuleSettings } from "./module-settings";
 import { LocationPicker } from "./location-picker";
 import Slider from "@mui/material/Slider";
@@ -184,12 +186,50 @@ export function SettingsView({
   onShowGuide,
 }: any) {
   const admin = user.role === "admin";
+  const [appleFeedback, AF] = useState("");
+  const [appleBusy, AB] = useState(false);
   const [userTab, UT] = useState("staff");
   const [textScale, TS] = useState(readTextScale);
   return (
     <div className="settings-sections">
       {section === "general" && (
         <section className="panel">
+          {nativeIOS && (
+            <>
+              <Typography variant="h6">Acceso con Apple</Typography>
+              <Typography variant="body2" sx={{ mb: 1 }}>
+                Vincula tu cuenta de Apple para ingresar con ella y conservar
+                tus datos y permisos actuales.
+              </Typography>
+              <Button
+                disabled={appleBusy}
+                className="neutral"
+                sx={{ mb: 2 }}
+                onClick={async () => {
+                  AB(true);
+                  AF("");
+                  try {
+                    await NativeBridge.signInApple();
+                    AF(
+                      "Cuenta de Apple vinculada. Ya puedes usarla para ingresar.",
+                    );
+                  } catch (e) {
+                    AF(e.message || "No se pudo vincular Apple.");
+                  } finally {
+                    AB(false);
+                  }
+                }}
+              >
+                <AppleIcon sx={{ mr: 1 }} />
+                {appleBusy ? "Vinculando…" : "Vincular Apple"}
+              </Button>
+              {appleFeedback && (
+                <Typography role="status" sx={{ mb: 2 }}>
+                  {appleFeedback}
+                </Typography>
+              )}
+            </>
+          )}
           <Typography variant="h6">Guía de uso</Typography>
           <Typography variant="body2" sx={{ mb: 1 }}>
             Recorre los módulos disponibles para tu perfil, paso a paso.

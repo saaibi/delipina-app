@@ -1,3 +1,4 @@
+import AuthenticationServices
 import Capacitor
 import Foundation
 import GoogleSignIn
@@ -26,12 +27,13 @@ private enum DelipinaSession {
 }
 
 @objc(DelipinaNativePlugin)
-final class DelipinaNativePlugin: CAPPlugin, CAPBridgedPlugin, URLSessionTaskDelegate, QLPreviewControllerDataSource {
+final class DelipinaNativePlugin: CAPPlugin, CAPBridgedPlugin, URLSessionTaskDelegate, QLPreviewControllerDataSource, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
     let identifier = "DelipinaNativePlugin"
     let jsName = "DelipinaNative"
     let pluginMethods: [CAPPluginMethod] = [
         .init(name: "request", returnType: CAPPluginReturnPromise),
         .init(name: "signInGoogle", returnType: CAPPluginReturnPromise),
+        .init(name: "signInApple", returnType: CAPPluginReturnPromise),
         .init(name: "openAttachment", returnType: CAPPluginReturnPromise),
         .init(name: "launchNotice", returnType: CAPPluginReturnPromise)
     ]
@@ -45,6 +47,10 @@ final class DelipinaNativePlugin: CAPPlugin, CAPBridgedPlugin, URLSessionTaskDel
         return URLSession(configuration: config, delegate: self, delegateQueue: nil)
     }()
     private var signingIn = false
+    private var appleAnchor: ASPresentationAnchor?
+    private var appleCall: CAPPluginCall?
+    private var appleNonce: String?
+    private var appleController: ASAuthorizationController?
     private var previewFile: URL?
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
 
@@ -79,6 +85,59 @@ final class DelipinaNativePlugin: CAPPlugin, CAPBridgedPlugin, URLSessionTaskDel
         Task {
             do { call.resolve(try await perform(path: call.getString("path") ?? "", method: call.getString("method") ?? "GET", body: call.getObject("body"), headers: call.getObject("headers") as? [String: String] ?? [:])) }
             catch { call.reject("No fue posible conectar con Delipiña. Revisa tu conexión e intenta nuevamente.") }
+        }
+    }
+    @objc func signInApple(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard !self.signingIn else { call.reject("Ya hay un acceso en curso."); return }
+            guard let window = self.bridge?.viewController?.view.window else { call.reject("Vuelve a abrir el acceso con Apple."); return }
+            self.appleAnchor = window
+            self.signingIn = true
+            self.appleCall = call
+            Task {
+                do {
+                    let response = try await self.perform(path: "/auth/apple/challenge", method: "POST")
+                    guard let status = response["status"] as? Int, status == 200, let body = response["data"] as? [String: Any], let nonce = body["nonce"] as? String else { throw NativeFailure.invalidResponse }
+                    await MainActor.run {
+                        self.appleNonce = nonce
+                        let request = ASAuthorizationAppleIDProvider().createRequest()
+                        request.requestedScopes = [.fullName, .email]
+                        request.nonce = nonce
+                        request.state = nonce
+                        let controller = ASAuthorizationController(authorizationRequests: [request])
+                        controller.delegate = self
+                        controller.presentationContextProvider = self
+                        self.appleController = controller
+                        controller.performRequests()
+                    }
+                } catch { await MainActor.run { self.finishApple(error: "No fue posible conectar para iniciar sesión con Apple.") } }
+            }
+        }
+    }
+    private func finishApple(error: String? = nil, user: [String: Any]? = nil) {
+        let call = appleCall
+        appleCall = nil; appleNonce = nil; appleController = nil; appleAnchor = nil; signingIn = false
+        if let user = user { call?.resolve(user) }
+        else { call?.reject(error ?? "No se completó el acceso con Apple.") }
+    }
+    func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {
+        return appleAnchor ?? ASPresentationAnchor()
+    }
+    func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
+        finishApple(error: (error as? ASAuthorizationError)?.code == .canceled ? "Acceso con Apple cancelado." : "No se completó el acceso con Apple.")
+    }
+    func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization) {
+        guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential, let data = credential.identityToken, let token = String(data: data, encoding: .utf8), let nonce = appleNonce, credential.state == nonce else { finishApple(error: "La respuesta de Apple no es válida."); return }
+        let name = credential.fullName.map { PersonNameComponentsFormatter().string(from: $0) } ?? ""
+        Task {
+            do {
+                let response = try await perform(path: "/auth/apple", method: "POST", body: ["credential": token, "nonce": nonce, "name": name])
+                guard let status = response["status"] as? Int, status < 400, let user = response["data"] as? [String: Any] else {
+                    let error = (response["data"] as? [String: Any])?["error"] as? String ?? "No fue posible iniciar sesión."
+                    await MainActor.run { self.finishApple(error: error) }; return
+                }
+                await MainActor.run { self.finishApple(user: user) }
+            } catch { await MainActor.run { self.finishApple(error: "No fue posible conectar con Delipiña.") } }
         }
     }
     @objc func signInGoogle(_ call: CAPPluginCall) {

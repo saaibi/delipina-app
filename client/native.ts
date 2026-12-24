@@ -15,6 +15,7 @@ export const NativeBridge = registerPlugin<{
     headers?: Record<string, string>;
   }): Promise<{ status: number; data?: any; base64?: string; mime?: string }>;
   signInGoogle(): Promise<any>;
+  signInApple(): Promise<any>;
   openAttachment(options: { path: string }): Promise<void>;
   pushStatus(): Promise<{ granted: boolean }>;
   pushToken(): Promise<{ token: string; deviceKey: string }>;

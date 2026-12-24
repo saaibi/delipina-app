@@ -113,3 +113,12 @@ La sincronización de Capacitor y una compilación sin firma no equivalen a una 
 ## Declaración de cifrado completada
 
 El titular autorizó guardar la declaración de algoritmos estándar y responder **No** a distribución en Francia. Se guardó en App Store Connect y se comprobó que build 1 cambió de **Missing Compliance** a **Ready to Submit**, con 90 días de vigencia mostrados por Apple. No se modificó la lista de países de venta ni se enviaron invitaciones: la respuesta corresponde a la declaración de cifrado del build. La app todavía no está publicada en App Store ni enviada a revisión pública. El siguiente paso es configurar los grupos y testers autorizados.
+
+
+### Inicio de sesión nativo con Apple — compilación 1.0 (2)
+
+Se agregó AuthenticationServices al puente iOS, el entitlement de Sign in with Apple y el botón en login. La capacidad ya figura habilitada en el App ID `com.delipina.app` del equipo `FJD6DR78JV`; no se cambió en el portal. El servidor verifica tokens con las claves públicas oficiales de Apple, audiencia fija, emisor, vigencia y nonce aleatorio de cinco minutos consumido en una transacción. Las claves públicas se mantienen en caché; no se requiere una clave privada para esta validación nativa.
+
+La migración 034 incorpora el identificador Apple único y los retos temporales, dentro del schema de Delipiña. Las cuentas nuevas usan rol cliente. Las cuentas existentes se vinculan desde Ajustes generales con sesión autenticada; se rechaza la unión automática por coincidencia de email y la vinculación de un identificador ya asociado a otro usuario. La depuración de usuarios también retira el identificador Apple.
+
+Validación: 93 pruebas en base temporal aprobadas, incluidas firma, audiencia, nonce, expiración, correo relay, registro, reingreso, replay, vinculación y usuario inactivo. Compilación web y TypeScript aprobadas. Pendiente confirmar compilación nativa firmada, subir build 2 y probar con una cuenta Apple en iPhone. El build 1 que ya está en TestFlight no contiene este cambio. No se habilitó Apple web/Android ni APNs.
