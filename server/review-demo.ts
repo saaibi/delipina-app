@@ -167,10 +167,10 @@ async function seedReview() {
       FROM (VALUES ('Entera'),('En trozos'),('Picada'),('Rayada'),('Panela'),('Azúcar')) n(name)
       CROSS JOIN (VALUES ('kg'),('lb'),('arroba')) u(unit))`);
     await c.query(`UPDATE catalog_products SET active=false WHERE id IN (
-      SELECT md5('group:'||name)::uuid FROM (VALUES ('Piña'),('Panela'),('Azúcar')) n(name))`);
+      SELECT md5('group:'||name)::uuid FROM (VALUES ('Piña'),('Panela'),('Azúcar')) n(name)) AND NOT EXISTS(SELECT 1 FROM products p WHERE p.catalog_product_id=catalog_products.id AND p.active)`);
     if ((await c.query("SELECT 1 FROM users LIMIT 1")).rowCount) return;
     await c.query("DELETE FROM products");
-    await c.query("DELETE FROM catalog_products");
+
     const ids: Record<string, string> = {};
     for (const [role, name] of [
       ["admin", "Administración demo"],
@@ -201,11 +201,17 @@ async function seedReview() {
       ["Panela", ["Estándar"]],
       ["Azúcar", ["Estándar"]],
     ] as [string, string[]][]) {
-      const group = randomUUID();
-      await c.query("INSERT INTO catalog_products(id,name) VALUES($1,$2)", [
-        group,
-        name,
-      ]);
+      const group =
+        (
+          await c.query(
+            "SELECT id FROM catalog_products WHERE name=$1 ORDER BY id LIMIT 1",
+            [name],
+          )
+        ).rows[0]?.id || randomUUID();
+      await c.query(
+        "INSERT INTO catalog_products(id,name,has_loss) VALUES($1,$2,$3) ON CONFLICT(id) DO UPDATE SET active=true",
+        [group, name, name === "Piña"],
+      );
       for (const presentation of presentations) {
         const id = randomUUID(),
           price = name === "Piña" ? 600000 : 400000;
