@@ -847,7 +847,15 @@ export function NoticeDrawer({ onClose, children }: any) {
       onClose={onClose}
       sx={{
         zIndex: 1300,
-        "& .MuiDrawer-paper": { width: 390, maxWidth: "100%", p: 3 },
+        "& .MuiDrawer-paper": {
+          width: 390,
+          maxWidth: "100%",
+          boxSizing: "border-box",
+          pt: "calc(24px + env(safe-area-inset-top, 0px))",
+          pb: "calc(24px + env(safe-area-inset-bottom, 0px))",
+          pl: "calc(24px + env(safe-area-inset-left, 0px))",
+          pr: "calc(24px + env(safe-area-inset-right, 0px))",
+        },
       }}
     >
       {children}
