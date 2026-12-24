@@ -1046,8 +1046,12 @@ test('FCM nativo exige sesión y mueve el dispositivo al usuario que inicia sesi
  const rotated=await call('client','post','/native-push/register',{deviceKey,token:token+'rotated'});assert.equal(rotated.body.id,id);
  assert.equal((await call('admin','put','/native-push/device',{id,enabled:false})).status,404);
  assert.equal((await call('client','post','/native-push/register',{deviceKey,token,platform:'invalid'})).status,400);
+ const iosReady=process.env.FIREBASE_IOS_PUSH_READY; delete process.env.FIREBASE_IOS_PUSH_READY;
+ assert.equal((await call('client','post','/native-push/register',{deviceKey,token,platform:'ios'})).status,503);
+ process.env.FIREBASE_IOS_PUSH_READY='true';
  const moved=await call('admin','post','/native-push/register',{deviceKey,token,platform:'ios'});
- assert.equal((await pool.query('SELECT platform FROM native_push_devices WHERE id=$1',[id])).rows[0].platform,'ios');assert.equal(moved.body.id,id);
+ assert.equal((await pool.query('SELECT platform FROM native_push_devices WHERE id=$1',[id])).rows[0].platform,'ios');
+ if(iosReady===undefined)delete process.env.FIREBASE_IOS_PUSH_READY;else process.env.FIREBASE_IOS_PUSH_READY=iosReady;assert.equal(moved.body.id,id);
  assert.equal((await call('client','get','/native-push/device?id='+id)).body.id,null);
  assert.equal((await call('admin','get','/native-push/device?id='+id)).body.enabled,true);
  assert.equal((await call('admin','put','/native-push/device',{id,enabled:false})).status,200);

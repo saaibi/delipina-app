@@ -10,7 +10,7 @@ import {
 import { randomUUID, randomBytes, createHash } from "node:crypto";
 import { pool, fail, tx } from "../db.js";
 import { auth } from "../domain.js";
-import { fcmConfigured } from "../native-push.js";
+import { fcmConfigured, iosPushConfigured } from "../native-push.js";
 const digest = (s: string) => createHash("sha256").update(s).digest("hex");
 const limits = new Map<string, { until: number; count: number }>();
 @Controller("api/native-push")
@@ -62,6 +62,11 @@ export class NativePushController {
     const platform = req.body.platform || "android";
     if (!["android", "ios"].includes(platform))
       fail(400, "Plataforma inválida");
+    if (platform === "ios" && !iosPushConfigured())
+      fail(
+        503,
+        "Las notificaciones de iPhone aún no están disponibles. Inténtalo más tarde.",
+      );
     if (
       typeof token !== "string" ||
       token.length < 30 ||

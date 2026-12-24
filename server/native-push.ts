@@ -2,6 +2,9 @@ import { GoogleAuth } from "google-auth-library";
 import { notificationPayload } from "./notification-payload.js";
 import { pool } from "./db.js";
 let google: GoogleAuth | undefined;
+export function iosPushConfigured() {
+  return process.env.FIREBASE_IOS_PUSH_READY === "true";
+}
 export function fcmConfigured() {
   return !!process.env.FIREBASE_SERVICE_ACCOUNT;
 }
@@ -72,6 +75,7 @@ export async function dispatchNativePush() {
     )
   ).rows;
   for (const r of rows) {
+    if (r.platform === "ios" && !iosPushConfigured()) continue;
     const claimed = await pool.query(
       "INSERT INTO native_push_deliveries VALUES($1,$2,$3) ON CONFLICT DO NOTHING RETURNING *",
       [r.id, r.device_id, r.revision],
