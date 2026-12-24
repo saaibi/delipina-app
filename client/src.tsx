@@ -50,7 +50,7 @@ import {
 } from "./credits";
 import { AnalyticsView } from "./analytics";
 import { OrderCards, OrderDetails } from "./orders";
-import { NotificationList } from "./notifications";
+import { NotificationFeed } from "./notification-feed";
 import { usePullRefresh, PullIndicator, scrollModuleTop } from "./interactions";
 import IconButton from "@mui/material/IconButton";
 import Close from "@mui/icons-material/Close";
@@ -135,7 +135,6 @@ function App() {
     [users, US] = useState([]),
     [invoices, I] = useState([]),
     [payments, PAY] = useState([]),
-    [notifications, N] = useState([]),
     [noticeCounts, NC] = useState([]),
     [accounts, AC] = useState([]),
     [modal, setModal] = useState(null),
@@ -173,7 +172,6 @@ function App() {
     US([]);
     I([]);
     PAY([]);
-    N([]);
     NC([]);
     AC([]);
     SS([]);
@@ -357,7 +355,6 @@ function App() {
           );
       }),
       cached("/products").then(guard(P)),
-      cached("/notifications").then(guard(N)),
       cached("/notifications/counts").then(guard(NC)),
       cached("/business-day").then(guard(BD)),
       queued().then((q) => guard(PN)(q.length)),
@@ -1238,29 +1235,36 @@ function App() {
         </main>
       </WorkspaceDialog>
       {drawer && (
-        <NoticeDrawer onClose={() => D(false)}>
-          <div className="notice-heading">
-            <h2>Notificaciones</h2>
-            <IconButton
-              aria-label="Cerrar notificaciones"
-              onClick={() => D(false)}
-            >
-              <Close />
-            </IconButton>
-          </div>
-          <Button
-            className="neutral"
-            onClick={() =>
-              run(async () => {
-                await api("/notifications/read", { method: "POST" });
-                await refresh();
-              })
-            }
-          >
-            Marcar leídas
-          </Button>
-          <NotificationList
-            rows={notifications}
+        <NoticeDrawer
+          onClose={() => D(false)}
+          header={
+            <>
+              <div className="notice-heading">
+                <h2>Notificaciones</h2>
+                <IconButton
+                  aria-label="Cerrar notificaciones"
+                  onClick={() => D(false)}
+                >
+                  <Close />
+                </IconButton>
+              </div>
+              <Button
+                className="neutral"
+                onClick={() =>
+                  run(async () => {
+                    await api("/notifications/read", { method: "POST" });
+                    await refresh();
+                  })
+                }
+              >
+                Marcar leídas
+              </Button>
+            </>
+          }
+        >
+          <NotificationFeed
+            key={user.id}
+            refreshToken={refreshToken}
             onSelect={openNotice}
             canRespond={has(user, "orders")}
             onDismiss={(n) =>

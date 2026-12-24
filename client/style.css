@@ -1332,10 +1332,7 @@ footer {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  position: sticky;
-  top: 0;
   background: #fff;
-  z-index: 1;
   padding-bottom: 12px;
 }
 .notice-heading h2 {

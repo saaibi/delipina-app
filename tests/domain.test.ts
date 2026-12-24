@@ -11,6 +11,29 @@ const app = nest.getHttpServer();
 import { pool } from "../dist-server/db.js";
 
 const origin = "http://localhost:3000";
+test("Notificaciones: páginas de 20, cursor estable y aislamiento de usuario", async () => {
+  const id = randomUUID(), other = randomUUID(), token = randomUUID();
+  await pool.query("INSERT INTO users(id,email,name,role) VALUES($1,$2,'Paginación','client'),($3,$4,'Otro','client')", [id,id+'@paging.test',other,other+'@paging.test']);
+  await pool.query("INSERT INTO sessions(token,user_id,expires_at) VALUES($1,$2,now()+interval '1 day')", [token,id]);
+  const ids = Array.from({length:45},()=>randomUUID()).sort().reverse();
+  for(const notice of ids) await pool.query("INSERT INTO notifications(id,user_id,event_key,title,module,updated_at) VALUES($1,$2,$1::uuid::text,'Aviso de prueba','orders','2026-01-01T12:00:00.123456Z')",[notice,id]);
+  await pool.query("INSERT INTO notifications(id,user_id,event_key,title,module) VALUES($1,$2,$1::uuid::text,'Privado','orders')",[randomUUID(),other]);
+  await pool.query("INSERT INTO notifications(id,user_id,event_key,title,module,dismissed,available_at) VALUES($1,$3,$1::uuid::text,'Oculto','orders',true,now()),($2,$3,$2::uuid::text,'Futuro','orders',false,now()+interval '1 day')",[randomUUID(),randomUUID(),id]);
+  const page=(cursor?:string)=>request(app).get('/api/notifications/page'+(cursor?'?cursor='+encodeURIComponent(cursor):'')).set('Cookie','session='+token);
+  assert.equal((await request(app).get('/api/notifications/page')).status,401);
+  const first=await page(); assert.equal(first.status,200,JSON.stringify(first.body)); assert.equal(first.body.rows.length,20); assert.ok(first.body.nextCursor);
+  assert.deepEqual(first.body.rows.map(n=>n.id),ids.slice(0,20));
+  // Dismissing an item on the prior page must not shift/skip the next page.
+  await pool.query('UPDATE notifications SET dismissed=true WHERE id=$1',[ids[0]]);
+  const second=await page(first.body.nextCursor); assert.equal(second.body.rows.length,20);
+  assert.deepEqual(second.body.rows.map(n=>n.id),ids.slice(20,40));
+  const third=await page(second.body.nextCursor); assert.equal(third.body.rows.length,5); assert.equal(third.body.nextCursor,null);
+  assert.deepEqual(third.body.rows.map(n=>n.id),ids.slice(40));
+  assert.equal(new Set([...first.body.rows,...second.body.rows,...third.body.rows].map(n=>n.id)).size,45);
+  assert.equal((await page('invalid')).status,400);
+  assert.equal((await page(Buffer.from(JSON.stringify({updatedAt:'2026-01-01T12:00:00.123456Z',id:'invalid'})).toString('base64url'))).status,400);
+  assert.equal((await request(app).get('/api/notifications').set('Cookie','session='+token)).status,200);
+});
 const users: Record<string, any> = {};
 async function login(role) {
   const r = await request(app)

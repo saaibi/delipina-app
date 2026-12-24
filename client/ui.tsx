@@ -839,7 +839,7 @@ export function SecondaryActions({ role, user, onAction, settings }: any) {
   );
 }
 
-export function NoticeDrawer({ onClose, children }: any) {
+export function NoticeDrawer({ onClose, header, children }: any) {
   return (
     <Drawer
       anchor="right"
@@ -851,6 +851,7 @@ export function NoticeDrawer({ onClose, children }: any) {
           width: 390,
           maxWidth: "100%",
           boxSizing: "border-box",
+          overflow: "hidden",
           pt: "calc(24px + env(safe-area-inset-top, 0px))",
           pb: "calc(24px + env(safe-area-inset-bottom, 0px))",
           pl: "calc(24px + env(safe-area-inset-left, 0px))",
@@ -858,7 +859,18 @@ export function NoticeDrawer({ onClose, children }: any) {
         },
       }}
     >
-      {children}
+      <Box sx={{ flexShrink: 0 }}>{header}</Box>
+      <Box
+        data-notification-scroll
+        sx={{
+          flex: 1,
+          minHeight: 0,
+          overflowY: "auto",
+          overscrollBehavior: "contain",
+        }}
+      >
+        {children}
+      </Box>
     </Drawer>
   );
 }

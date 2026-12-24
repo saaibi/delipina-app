@@ -32,6 +32,60 @@ import {
 
 @Controller("api")
 export class NotificationsController {
+  @Get("notifications/page")
+  @HttpCode(200)
+  async getNotificationPage(@Req() req: any) {
+    const u = auth(req);
+    let after: { updatedAt: string; id: string } | null = null;
+    if (req.query.cursor !== undefined) {
+      try {
+        if (
+          typeof req.query.cursor !== "string" ||
+          req.query.cursor.length > 512
+        )
+          throw new Error();
+        after = JSON.parse(
+          Buffer.from(req.query.cursor, "base64url").toString(),
+        );
+        if (
+          !after ||
+          typeof after.updatedAt !== "string" ||
+          !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(
+            after.updatedAt,
+          ) ||
+          !Number.isFinite(Date.parse(after.updatedAt)) ||
+          typeof after.id !== "string" ||
+          !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+            after.id,
+          )
+        )
+          throw new Error();
+      } catch {
+        fail(400, "Cursor de notificaciones inválido");
+      }
+    }
+    const result = await pool.query(
+      `SELECT n.*,to_char(n.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_time,o.window_start,o.window_end,o.status AS current_status,(SELECT name FROM users WHERE id=o.client_id) client_name
+       FROM notifications n LEFT JOIN orders o ON o.id=n.order_id
+       WHERE ${noticeVisibility()} ${after ? "AND (n.updated_at,n.id)<($3::timestamptz,$4::uuid)" : ""}
+       ORDER BY n.updated_at DESC,n.id DESC LIMIT 21`,
+      after ? [u.id, u.role, after.updatedAt, after.id] : [u.id, u.role],
+    );
+    const page = result.rows.slice(0, 20);
+    const last = page.at(-1);
+    return {
+      rows: page.map(({ cursor_time, ...n }) => ({
+        ...n,
+        title: noticeTitle(n.title),
+      })),
+      nextCursor:
+        result.rows.length > 20 && last
+          ? Buffer.from(
+              JSON.stringify({ updatedAt: last.cursor_time, id: last.id }),
+            ).toString("base64url")
+          : null,
+    };
+  }
   @Get("notifications")
   @HttpCode(200)
   async getNotifications(
