@@ -1,6 +1,21 @@
 # Delipiña: preparación para Apple
 
-Estado: preparación local. No se ha creado una ficha ni enviado una compilación a TestFlight o App Review.
+Estado: registro creado y verificado en App Store Connect el 23 de diciembre de 2026. Delipiña iOS 1.0 figura como **Prepare for Submission**. Todavía no se ha subido una compilación a TestFlight ni enviado a App Review.
+
+## Registro confirmado en Apple
+
+- Ficha: https://appstoreconnect.apple.com/apps/6851427403/distribution
+- Apple ID de la app: `6851427403`
+- Equipo: Saaibi Florez (`FJD6DR78JV`)
+- Plataforma: iOS
+- Nombre: Delipiña
+- Idioma principal: español (México), la variante latinoamericana disponible en App Store Connect.
+- Bundle ID explícito registrado: `com.delipina.app`
+- SKU: `DELIPINA-IOS`
+- Versión inicial de la ficha: 1.0
+- No se han creado claves ni certificados; Sign in with Apple y push siguen pendientes de configuración.
+
+Los siguientes textos permanecen como propuesta local; no se han completado las declaraciones de privacidad ni enviado la app a revisión.
 
 ## Ficha propuesta
 
@@ -24,7 +39,7 @@ Los módulos disponibles dependen del perfil y de la configuración del negocio.
 
 ## Datos que deben completarse con el titular
 
-- Cuenta y membresía activa de Apple Developer; equipo de firma y propietario de la app.
+- Cuenta de Apple verificada: Saaibi Florez. Falta configurar ese equipo en Xcode y obtener los elementos de firma necesarios.
 - Contacto de soporte y contacto privado para revisión.
 - URL de soporte y política de privacidad general de Delipiña. Las páginas actuales de mapas no sustituyen la política completa de la aplicación.
 - Países de distribución, precio y clasificación por edad mediante el cuestionario de Apple.
@@ -32,7 +47,7 @@ Los módulos disponibles dependen del perfil y de la configuración del negocio.
 
 ## Requisitos técnicos pendientes antes de enviar
 
-1. Configurar equipo, certificados y perfiles para `com.delipina.app`, y verificar disponibilidad del identificador.
+1. Configurar equipo, certificados y perfiles en Xcode para `com.delipina.app`; el identificador ya está registrado en el equipo `FJD6DR78JV`.
 2. Implementar y probar el transporte autenticado de iOS al servidor publicado: hoy `client/offline.ts` utiliza el puente nativo solamente en Android. La app empaquetada de iOS no debe depender de solicitudes relativas al origen local para alcanzar la API.
 3. Configurar el cliente OAuth de iOS y el inicio de sesión nativo. El flujo web de Google actual no debe asumirse compatible con WKWebView.
 4. Añadir una opción equivalente de acceso con las garantías de privacidad de la regla 4.8, previsiblemente Sign in with Apple. El ingreso actual permite crear clientes nuevos con una cuenta Google; no se debe asumir la excepción de cuentas empresariales existentes.
@@ -62,4 +77,4 @@ La sincronización de Capacitor y una compilación sin firma no equivalen a una 
 - Sincronización Capacitor iOS: correcta.
 - Info.plist: validado con `plutil`; incluye idioma español y motivos para cámara, fotos y ubicación.
 - Compilación iOS Release sin firma: no completada. Xcode no pudo ejecutar el entorno aislado de manifiestos Swift (`sandbox_apply: Operation not permitted`). No hay archivo firmado ni IPA generado.
-- App Store Connect: muestra la pantalla de inicio de sesión. No se ha podido verificar membresía, equipo ni permisos de publicación.
+- App Store Connect: sesión verificada; App ID y ficha de Delipiña creados correctamente en el equipo Saaibi Florez. Estado Prepare for Submission confirmado después de recargar el listado de apps.
