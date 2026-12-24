@@ -2,6 +2,7 @@ import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import {
   reviewContext,
   isReviewRequest,
+  isReviewToken,
   type ReviewDatabase,
 } from "./review-context.js";
 import {
@@ -86,7 +87,7 @@ export function reviewDatabase() {
 }
 export async function reviewMiddleware(req: any, res: any, next: any) {
   const login = req.path === "/api/auth/demo" && req.method === "POST";
-  const review = String(req.cookies?.session || "").startsWith("demo_");
+  const review = isReviewToken(req.cookies?.session);
   if (!login && !review) return next();
   try {
     if (!reviewAvailable()) fail(401, "La demostración no está disponible");

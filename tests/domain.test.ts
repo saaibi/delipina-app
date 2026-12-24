@@ -1651,7 +1651,7 @@ test("Demo: credencial propia, aislamiento real y operaciones sintéticas", asyn
   assert.equal(result.status,200,JSON.stringify(result.body));
   assert.equal(result.body.demo,true);
   const cookie = result.headers["set-cookie"][0].split(";")[0];
-  assert.match(cookie,/^session=demo_/);
+  assert.match(cookie,/^session=de10de10de10de10[a-f0-9]{48}$/);
   const call=(method,path,body?)=>request(app)[method]("/api"+path).set("Origin",origin).set("Cookie",cookie).send(body);
   const users=await call("get","/users");
   assert.equal(users.status,200,JSON.stringify(users.body));

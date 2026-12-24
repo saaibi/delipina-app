@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { isReviewRequest } from "./review-context.js";
+import { isReviewRequest, newSessionToken } from "./review-context.js";
 import { reviewMiddleware } from "./review-demo.js";
 import { assertFeature } from "./module-gates.js";
 import { notificationPayload } from "./notification-payload.js";
@@ -88,8 +88,7 @@ export const auth = (req, roles = undefined) => {
   return req.user;
 };
 export async function login(res, u) {
-  const token =
-    (isReviewRequest() ? "demo_" : "") + randomBytes(32).toString("hex");
+  const token = newSessionToken();
   await pool.query(
     "INSERT INTO sessions VALUES($1,$2,now()+interval '7 days')",
     [token, u.id],
