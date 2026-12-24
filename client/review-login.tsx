@@ -24,7 +24,16 @@ export function ReviewLogin({
     [busy, B] = useState(false);
   return (
     <>
-      <Button variant="outlined" onClick={() => O(true)} sx={{ mt: 2 }}>
+      <Button
+        variant="outlined"
+        onClick={() => O(true)}
+        sx={{
+          mt: 2,
+          color: "#fff",
+          borderColor: "#ffffff99",
+          "&:hover": { borderColor: "#fff", backgroundColor: "#ffffff14" },
+        }}
+      >
         Acceso de demostración
       </Button>
       <Dialog
