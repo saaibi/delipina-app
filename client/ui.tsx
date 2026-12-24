@@ -1,3 +1,4 @@
+import { nativeApp } from "./native";
 import AccessTime from "@mui/icons-material/AccessTime";
 import { isModuleEnabled, featureForView } from "../shared/modules";
 import Warehouse from "@mui/icons-material/Warehouse";
@@ -413,8 +414,25 @@ export function Navigation({
     .toUpperCase();
   return (
     <>
-      <AppBar position="sticky" elevation={0} sx={{ zIndex: 1201 }}>
-        <Toolbar sx={{ gap: 2, minHeight: 80, position: "relative" }}>
+      <AppBar
+        position={nativeApp ? "fixed" : "sticky"}
+        elevation={0}
+        sx={{
+          zIndex: 1201,
+          top: 0,
+          pt: "env(safe-area-inset-top, 0px)",
+          pl: "env(safe-area-inset-left, 0px)",
+          pr: "env(safe-area-inset-right, 0px)",
+        }}
+      >
+        <Toolbar
+          sx={{
+            gap: { xs: 0.5, sm: 2 },
+            minHeight: "80px !important",
+            position: "relative",
+            px: { xs: 1.5, sm: 3 },
+          }}
+        >
           <Box
             component="img"
             src="/logo.png"
@@ -541,6 +559,12 @@ export function Navigation({
           </Menu>
         </Toolbar>
       </AppBar>
+      {nativeApp && (
+        <Box
+          aria-hidden="true"
+          sx={{ height: "calc(80px + env(safe-area-inset-top, 0px))" }}
+        />
+      )}
       {pending > 0 && (
         <Box
           role="status"
@@ -563,8 +587,8 @@ export function Navigation({
           width: 220,
           "& .MuiDrawer-paper": {
             width: 220,
-            top: 80,
-            height: "calc(100% - 80px)",
+            top: "calc(80px + env(safe-area-inset-top, 0px))",
+            height: "calc(100% - 80px - env(safe-area-inset-top, 0px))",
             borderRight: "1px solid #dfe6d7",
             background: "#fbfcf8",
           },
@@ -592,15 +616,21 @@ export function Navigation({
         </List>
       </Drawer>
       <Paper
-        elevation={3}
+        component="nav"
+        aria-label="Módulos principales"
+        elevation={8}
         sx={{
           display: { xs: "block", md: "none" },
           position: "fixed",
-          bottom: 0,
-          left: 0,
-          right: 0,
+          bottom: "calc(12px + env(safe-area-inset-bottom, 0px))",
+          left: "max(12px, env(safe-area-inset-left, 0px))",
+          right: "max(12px, env(safe-area-inset-right, 0px))",
+          maxWidth: 680,
+          mx: "auto",
+          borderRadius: "24px",
+          border: "1px solid #dfe6d7",
+          overflow: "hidden",
           zIndex: 1200,
-          pb: "env(safe-area-inset-bottom)",
         }}
       >
         <BottomNavigation
@@ -609,7 +639,8 @@ export function Navigation({
           sx={{
             height: 68,
             overflowX: "auto",
-            justifyContent: "center",
+            justifyContent: mobileNav.length > 4 ? "flex-start" : "center",
+            backgroundColor: "transparent",
           }}
         >
           {mobileNav.map(([id, label, Icon]: any) => (
@@ -715,7 +746,13 @@ export function SecondaryActions({ role, user, onAction, settings }: any) {
           position: "fixed",
           ...(position
             ? { left: position.x, top: position.y }
-            : { bottom: { xs: 90, md: 28 }, right: 24 }),
+            : {
+                bottom: {
+                  xs: "calc(96px + env(safe-area-inset-bottom, 0px))",
+                  md: 28,
+                },
+                right: 24,
+              }),
           zIndex: 1199,
           touchAction: "none",
         }}

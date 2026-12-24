@@ -1,6 +1,13 @@
 {
   "appId": "com.delipina.app",
-  "appName": "Delipiña",
+  "appName": "Delipi\u00f1a",
   "webDir": "dist",
-  "plugins": { "SplashScreen": { "launchShowDuration": 0 } }
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 0
+    }
+  },
+  "ios": {
+    "contentInset": "never"
+  }
 }

@@ -122,3 +122,6 @@ Se agregó AuthenticationServices al puente iOS, el entitlement de Sign in with 
 La migración 034 incorpora el identificador Apple único y los retos temporales, dentro del schema de Delipiña. Las cuentas nuevas usan rol cliente. Las cuentas existentes se vinculan desde Ajustes generales con sesión autenticada; se rechaza la unión automática por coincidencia de email y la vinculación de un identificador ya asociado a otro usuario. La depuración de usuarios también retira el identificador Apple.
 
 Validación: 93 pruebas en base temporal aprobadas, incluidas firma, audiencia, nonce, expiración, correo relay, registro, reingreso, replay, vinculación y usuario inactivo. Compilación web y TypeScript aprobadas. Pendiente confirmar compilación nativa firmada, subir build 2 y probar con una cuenta Apple en iPhone. El build 1 que ya está en TestFlight no contiene este cambio. No se habilitó Apple web/Android ni APNs.
+
+
+La misma compilación incorpora navegación inferior flotante compartida por iOS/Android. El AppBar nativo queda fijo con espacio para la zona segura; el viewport permite `viewport-fit=cover` y iOS usa `contentInset=never` para no duplicar el ajuste del sistema. Se revisó la cabecera, el menú de perfil y la barra inferior en una vista de navegador de 390 píxeles. Falta comprobar los insets físicos en un iPhone y Android reales.

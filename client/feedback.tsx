@@ -16,7 +16,10 @@ export function FeedbackSnackbar({
       onClose={(_, reason) => {
         if (reason !== "clickaway") onClose();
       }}
-      sx={{ zIndex: 1600 }}
+      sx={{
+        zIndex: 1600,
+        top: "calc(16px + env(safe-area-inset-top, 0px)) !important",
+      }}
     >
       <Alert
         severity={severity}

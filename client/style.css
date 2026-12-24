@@ -811,7 +811,7 @@ footer {
 }
 @media (max-width: 899px) {
   .workspace {
-    padding-bottom: 100px;
+    padding-bottom: calc(112px + env(safe-area-inset-bottom, 0px));
   }
 }
 .MuiNativeSelect-root {
