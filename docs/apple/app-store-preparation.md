@@ -1,6 +1,6 @@
 # Delipiña: preparación para Apple
 
-Estado: registro creado y verificado en App Store Connect el 23 de diciembre de 2026. Delipiña iOS 1.0 figura como **Prepare for Submission**. Todavía no se ha subido una compilación a TestFlight ni enviado a App Review.
+Estado: registro creado y verificado en App Store Connect el 23 de diciembre de 2026. Delipiña iOS 1.0 figura como **Prepare for Submission**. La compilación **1.0 (1)** se subió correctamente desde el Organizador de Xcode. Pendiente confirmar el procesamiento en TestFlight; no se ha enviado a App Review.
 
 ## Registro confirmado en Apple
 
@@ -92,3 +92,12 @@ La sincronización de Capacitor y una compilación sin firma no equivalen a una 
 - No hay archive firmado, IPA ni build cargado a TestFlight. Es necesario abrir `ios/App/App.xcodeproj` en Xcode, comprobar la cuenta de Apple, seleccionar el equipo y resolver dependencias/compilación con la sesión local.
 - Google muestra el consentimiento en modo de pruebas: solo podrán acceder las cuentas de prueba autorizadas. Debe verificarse la lista antes de invitar a testers de iPhone.
 - Push iOS/APNs y Sign in with Apple siguen pendientes. La interfaz de notificaciones de iPhone muestra que está pendiente y no intenta registrar un token Android. La revisión pública aún requiere completar estos puntos y la eliminación de cuenta desde la app.
+
+## Primera compilación enviada a Apple
+
+- Archive real de Delipiña confirmado en el Organizador: 1.0 (1), bundle `com.delipina.app`, equipo `FJD6DR78JV`, arquitectura arm64.
+- Comprobados en el paquete: cliente Google de iOS, cliente del servidor, esquema de retorno y recursos web.
+- La exportación por CLI falló porque el entorno no permite leer las credenciales del servicio de llavero de Xcode. La verificación local `codesign` también devolvió un error de confianza; no se cambiaron ajustes de confianza ni se desactivó la validación.
+- Se completó la distribución mediante el Organizador de Xcode usando App Store Connect. Resultado visible: **App upload complete: App 1.0 (1) uploaded** y estado **Uploaded to Apple**.
+- En la primera comprobación posterior, TestFlight todavía no mostraba builds. La subida está confirmada, pero falta que Apple termine el procesamiento y revisar cualquier condición de cumplimiento o distribución a testers.
+- Sign in with Apple, APNs, eliminación de cuenta y revisión pública siguen pendientes; no se ha declarado la app lista para publicar en App Store.
