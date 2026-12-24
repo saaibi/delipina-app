@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { nativeAndroid, NativeBridge } from "./native";
+import { nativeApp, NativeBridge } from "./native";
 export function AttachmentLink({ href, children, ...props }: any) {
   const [error, E] = useState("");
   return (
@@ -8,7 +8,7 @@ export function AttachmentLink({ href, children, ...props }: any) {
         href={href}
         {...props}
         onClick={
-          nativeAndroid
+          nativeApp
             ? async (e) => {
                 e.preventDefault();
                 E("");

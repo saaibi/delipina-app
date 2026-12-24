@@ -72,5 +72,20 @@
 	<string>Toma fotos de facturas y comprobantes para registrar entregas y abonos de Delipiña.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Selecciona fotos de facturas y comprobantes para adjuntarlas a tus entregas o abonos.</string>
+	<key>GIDServerClientID</key>
+	<string>20419055689-cs1qov50doo5tehee9gsdu2nl63qtmct.apps.googleusercontent.com</string>
+	<key>GIDClientID</key>
+	<string>20419055689-el5rmnfcgis2508b19397d9oggrv9qpl.apps.googleusercontent.com</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.googleusercontent.apps.20419055689-el5rmnfcgis2508b19397d9oggrv9qpl</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>

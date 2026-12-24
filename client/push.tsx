@@ -1,4 +1,4 @@
-import { nativeAndroid, NativeBridge } from "./native";
+import { nativeAndroid, nativeIOS, NativeBridge } from "./native";
 import React, { useEffect, useState } from "react";
 import { api } from "./offline";
 import { Button, Modal } from "./ui";
@@ -129,6 +129,11 @@ export function usePushPreferences(
   }
   useEffect(() => {
     if (!userId) return;
+    if (nativeIOS) {
+      ST("Notificaciones de iPhone pendientes de configuración");
+      A(false);
+      return;
+    }
     if (nativeAndroid) {
       if (localStorage.getItem(key)) {
         ST("Desactivadas por tu preferencia");

@@ -9,7 +9,7 @@ import {
 import { proposedNextDay } from "../shared/frequency-pattern";
 import { InventoryView } from "./inventory";
 import { isModuleEnabled, featureForView } from "../shared/modules";
-import { nativeAndroid, NativeBridge } from "./native";
+import { nativeApp, NativeBridge } from "./native";
 import GoogleIcon from "@mui/icons-material/Google";
 import { NativePair } from "./native-pair";
 import Accordion from "@mui/material/Accordion";
@@ -411,7 +411,7 @@ function App() {
         L(false);
       }
     })();
-    if (!nativeAndroid) navigator.serviceWorker?.register("/sw.js");
+    if (!nativeApp) navigator.serviceWorker?.register("/sw.js");
     const online = () => {
       ON(true);
       run(async () => {
@@ -430,7 +430,7 @@ function App() {
   }, [user?.id]);
   useEffect(() => {
     if (!user) return;
-    if (nativeAndroid) {
+    if (nativeApp) {
       let active = true;
       const refreshNow = () => {
         if (active && !document.hidden) void run(() => refresh());
@@ -473,7 +473,7 @@ function App() {
     return () => document.removeEventListener("keydown", handler);
   }, []);
   useEffect(() => {
-    if (nativeAndroid || loading || user || !config?.googleClientId) return;
+    if (nativeApp || loading || user || !config?.googleClientId) return;
     const script = document.createElement("script");
     script.src = "https://accounts.google.com/gsi/client";
     script.onload = () => {
@@ -718,7 +718,7 @@ function App() {
           Calidad, frescura y diferentes presentaciones para tu operación
           comercial.
         </p>
-        {nativeAndroid ? (
+        {nativeApp ? (
           <Button
             onClick={() =>
               run(async () => {
@@ -816,7 +816,7 @@ function App() {
           S("");
         }}
       />
-      {!nativeAndroid && (
+      {!nativeApp && (
         <NativePair
           userId={user?.id}
           onLinked={() => window.dispatchEvent(new Event("native-push-linked"))}

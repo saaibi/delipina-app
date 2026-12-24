@@ -3,6 +3,8 @@ import {
   registerPlugin,
   type PluginListenerHandle,
 } from "@capacitor/core";
+export const nativeApp = Capacitor.isNativePlatform();
+export const nativeIOS = nativeApp && Capacitor.getPlatform() === "ios";
 export const nativeAndroid =
   Capacitor.isNativePlatform() && Capacitor.getPlatform() === "android";
 export const NativeBridge = registerPlugin<{

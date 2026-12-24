@@ -1,5 +1,5 @@
 import { nativeRequestHeaders } from "../shared/native-headers";
-import { nativeAndroid, NativeBridge } from "./native";
+import { nativeApp, NativeBridge } from "./native";
 import { storage } from "./storage";
 const db = storage();
 let uid;
@@ -22,7 +22,7 @@ export async function api(
   path: string,
   options: Omit<RequestInit, "body"> & { body?: unknown } = {},
 ) {
-  if (nativeAndroid) {
+  if (nativeApp) {
     const result = await NativeBridge.request({
       path,
       method: options.method || "GET",
@@ -114,7 +114,7 @@ export async function queued() {
 export async function cachedProductImage(id: string, version: string) {
   const key = uid + "/product-image/" + id + "/" + version;
   try {
-    if (nativeAndroid) {
+    if (nativeApp) {
       const r = await NativeBridge.request({
         path: "/products/" + id + "/photo",
         method: "GET",

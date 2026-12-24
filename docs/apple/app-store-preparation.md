@@ -78,3 +78,17 @@ La sincronización de Capacitor y una compilación sin firma no equivalen a una 
 - Info.plist: validado con `plutil`; incluye idioma español y motivos para cámara, fotos y ubicación.
 - Compilación iOS Release sin firma: no completada. Xcode no pudo ejecutar el entorno aislado de manifiestos Swift (`sandbox_apply: Operation not permitted`). No hay archivo firmado ni IPA generado.
 - App Store Connect: sesión verificada; App ID y ficha de Delipiña creados correctamente en el equipo Saaibi Florez. Estado Prepare for Submission confirmado después de recargar el listado de apps.
+
+## Avance del acceso nativo para TestFlight
+
+- Cliente OAuth de Google para iOS creado con autorización del titular en `delipina-app-2026`, asociado al bundle y equipo registrados. Configuración pública incorporada en Info.plist, incluido el esquema de retorno; no se generó una clave secreta de servidor.
+- Google Sign-In iOS 10.1.0 agregado al proyecto mediante Swift Package Manager.
+- Puente `DelipinaNativePlugin` preparado para solicitudes exclusivamente al servidor HTTPS de Delipiña. Conserva la sesión en Keychain, no expone la cookie a JavaScript, bloquea redirecciones y conserva la clave de idempotencia de pedidos.
+- Selector nativo de Google, retorno al SceneDelegate, cierre de sesión, imágenes de catálogo y vista de comprobantes integrados en el código de iOS.
+- La app empaquetada utiliza el puente nativo y actualización periódica de datos; el navegador conserva su transporte y Socket.IO.
+- Equipo de firma configurado: `FJD6DR78JV`. ExportOptions para App Store Connect preparado en `ios/ExportOptions.plist`.
+- La interfaz, cuatro pruebas de regresión, sintaxis Swift y los plist pasaron. `python3 scripts/ios-preflight.py` valida la configuración pública. Esto no sustituye una compilación nativa ni una prueba de acceso real.
+- La comprobación actual con `--signing` encuentra una identidad Apple Development visible en el llavero. No se ha validado un certificado o perfil de distribución para esta app. Xcode CLI sigue detenido por `sandbox_apply: Operation not permitted` al resolver manifiestos Swift. El control de Xcode desde la herramienta de escritorio agotó el tiempo de espera en dos intentos.
+- No hay archive firmado, IPA ni build cargado a TestFlight. Es necesario abrir `ios/App/App.xcodeproj` en Xcode, comprobar la cuenta de Apple, seleccionar el equipo y resolver dependencias/compilación con la sesión local.
+- Google muestra el consentimiento en modo de pruebas: solo podrán acceder las cuentas de prueba autorizadas. Debe verificarse la lista antes de invitar a testers de iPhone.
+- Push iOS/APNs y Sign in with Apple siguen pendientes. La interfaz de notificaciones de iPhone muestra que está pendiente y no intenta registrar un token Android. La revisión pública aún requiere completar estos puntos y la eliminación de cuenta desde la app.

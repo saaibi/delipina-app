@@ -251,3 +251,6 @@ No se han incluido en este primer alcance empaques, otras materias primas, recet
 
 ### Guía de uso integrada
 La guía aparece al primer ingreso de cada usuario en el dispositivo. Recorre únicamente los módulos visibles para su perfil y habilitados en configuración, con Anterior, Siguiente, Omitir y Finalizar. Puede repetirse desde Perfil → General → Ver guía. Completarla u omitirla guarda la preferencia local por usuario; no modifica pedidos ni datos del negocio. El aviso de permisos push se pospone mientras el recorrido está abierto.
+
+### iOS: acceso nativo en preparación
+El proyecto iOS usa Google Sign-In nativo y un puente HTTPS al servidor con sesión en Keychain. El cliente OAuth de iOS y el equipo Apple están configurados. Validar con `python3 scripts/ios-preflight.py` (añadir `--signing` para revisar las identidades visibles). La compilación y subida a TestFlight siguen pendientes de resolver el entorno de Xcode y la firma. Estado detallado: [preparación para Apple](docs/apple/app-store-preparation.md).
