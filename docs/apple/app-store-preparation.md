@@ -128,3 +128,9 @@ La misma compilación incorpora navegación inferior flotante compartida por iOS
 
 
 La compilación nativa 1.0 (2) se archivó correctamente desde Xcode con AuthenticationServices. Durante la preparación de navegación se detectó una distribución del build 2 en curso; los ajustes de navegación se entregarán en build 3 para distinguir los paquetes. La verificación HTTPS en producción confirmó que el reto Apple existe y rechaza credenciales inválidas. Sigue pendiente una autenticación Apple real con el dispositivo del titular.
+
+
+Xcode confirmó `App 1.0 (3) uploaded` a las 21:01 (Bogotá) del 23/12/2026. Se verificó el archivo firmado: build 3, entitlement de Apple, viewport seguro, barra flotante y configuración `contentInset=never` incluidos. Render está live en `fcb3e2c`. El build 2 quedó Testing con un grupo interno y notas de prueba; se conservó la respuesta de cifrado estándar y sin Francia previamente autorizada. Build 3 aún estaba Processing al iniciar esta comprobación; las pruebas reales de Apple Login y zona segura continúan pendientes del iPhone del usuario.
+
+
+Confirmación final: build 3 procesado, declaración completada con la misma respuesta sin Francia y estado **Testing** en el grupo interno **Pruebas Delipiña** (1 tester). Se guardaron instrucciones para probar Apple Login, vinculación, cabecera, navegación flotante y orientación. No se añadieron testers ni se modificaron sus permisos. La prueba funcional con la cuenta Apple y el iPhone real sigue pendiente del usuario.
