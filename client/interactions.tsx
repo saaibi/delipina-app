@@ -10,6 +10,65 @@ export function scrollModuleTop() {
       : "smooth",
   });
 }
+// Track the page only: scrolling a dialog or notification list must not hide navigation.
+export function useAutoHideNavigation(view: string) {
+  const [hidden, setHidden] = useState(false);
+  useEffect(() => {
+    const mobile = window.matchMedia("(max-width: 899.95px)");
+    const position = () =>
+      Math.max(
+        0,
+        Math.min(
+          window.scrollY,
+          Math.max(
+            0,
+            document.documentElement.scrollHeight - window.innerHeight,
+          ),
+        ),
+      );
+    let previous = position(),
+      direction = 0,
+      distance = 0,
+      frame = 0;
+    setHidden(false);
+    const update = () => {
+      frame = 0;
+      const current = position(),
+        delta = current - previous;
+      previous = current;
+      if (!mobile.matches || current <= 16) {
+        direction = 0;
+        distance = 0;
+        setHidden(false);
+        return;
+      }
+      if (!delta) return;
+      const nextDirection = Math.sign(delta);
+      if (nextDirection !== direction) distance = 0;
+      direction = nextDirection;
+      distance += Math.abs(delta);
+      if (direction > 0 && distance >= 24) setHidden(true);
+      else if (direction < 0 && distance >= 10) setHidden(false);
+    };
+    const scroll = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    const resize = () => {
+      previous = position();
+      distance = 0;
+      direction = 0;
+      setHidden(false);
+    };
+    window.addEventListener("scroll", scroll, { passive: true });
+    window.addEventListener("resize", resize);
+    return () => {
+      window.removeEventListener("scroll", scroll);
+      window.removeEventListener("resize", resize);
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, [view]);
+  return hidden;
+}
 export function usePullRefresh(refresh: () => Promise<any>, blocked: boolean) {
   const [distance, D] = useState(0),
     [busy, B] = useState(false),

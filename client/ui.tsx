@@ -1,3 +1,4 @@
+import { useAutoHideNavigation } from "./interactions";
 import { nativeApp } from "./native";
 import AccessTime from "@mui/icons-material/AccessTime";
 import MoreVert from "@mui/icons-material/MoreVert";
@@ -408,6 +409,7 @@ export function Navigation({
 }: any) {
   const nav = moduleNavigation(user, settings);
   const mobileNav = nav;
+  const bottomHidden = useAutoHideNavigation(view);
   const [profileAnchor, PROFILE] = useState<HTMLElement | null>(null);
   const initials = (user.name || user.email || "U")
     .trim()
@@ -622,6 +624,8 @@ export function Navigation({
       <Paper
         component="nav"
         aria-label="Módulos principales"
+        aria-hidden={bottomHidden || undefined}
+        inert={bottomHidden}
         elevation={8}
         sx={{
           display: { xs: "block", md: "none" },
@@ -630,6 +634,13 @@ export function Navigation({
           left: "max(12px, env(safe-area-inset-left, 0px))",
           right: "max(12px, env(safe-area-inset-right, 0px))",
           maxWidth: 680,
+          transform: bottomHidden
+            ? "translateY(calc(100% + 32px + env(safe-area-inset-bottom, 0px)))"
+            : "translateY(0)",
+          opacity: bottomHidden ? 0 : 1,
+          pointerEvents: bottomHidden ? "none" : "auto",
+          transition: "transform 180ms ease, opacity 180ms ease",
+          "@media (prefers-reduced-motion: reduce)": { transition: "none" },
           mx: "auto",
           borderRadius: "24px",
           border: "1px solid #dfe6d7",
