@@ -1,5 +1,4 @@
 import { useEffect, useState, type RefObject } from "react";
-import { api } from "./offline";
 let hostedKey: string | undefined;
 export function setHostedMapsKey(key: string) {
   hostedKey = key;
@@ -17,7 +16,9 @@ export function loadGoogleMaps(): Promise<any> {
     const key =
       hostedKey ||
       localKey ||
-      (localReview ? null : (await api("/maps/config")).browserKey);
+      (localReview
+        ? null
+        : (await (await import("./offline")).api("/maps/config")).browserKey);
     if (!key)
       throw Error(
         "Google Maps está pendiente de configuración. Puedes conservar la dirección y abrirla en Ver mapa.",

@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
 import Alert from "@mui/material/Alert";
-import { api } from "./offline";
 import { useMapVisible } from "./google-maps";
 import {
   mapsHost,
@@ -64,7 +63,8 @@ export function HostedMap({ kind, options, onChange }: any) {
         H(Math.min(1200, Math.max(350, Math.ceil(payload))));
     };
     window.addEventListener("message", receive);
-    api("/maps/config")
+    import("./offline")
+      .then(({ api }) => api("/maps/config"))
       .then((config) => {
         if (!active) return;
         if (!config.browserKey)
@@ -82,7 +82,8 @@ export function HostedMap({ kind, options, onChange }: any) {
   useEffect(() => {
     if (!loaded) return;
     let live = true;
-    api("/maps/config")
+    import("./offline")
+      .then(({ api }) => api("/maps/config"))
       .then((config) => {
         if (live)
           frame.current?.contentWindow?.postMessage(
