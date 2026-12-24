@@ -1,5 +1,9 @@
 import { useEffect, useState, type RefObject } from "react";
 import { api } from "./offline";
+let hostedKey: string | undefined;
+export function setHostedMapsKey(key: string) {
+  hostedKey = key;
+}
 let loading: Promise<any> | undefined;
 export function loadGoogleMaps(): Promise<any> {
   if ((window as any).google?.maps?.importLibrary)
@@ -11,7 +15,9 @@ export function loadGoogleMaps(): Promise<any> {
       : undefined;
     const localReview = window.location.pathname.endsWith("/maps-preview.html");
     const key =
-      localKey || (localReview ? null : (await api("/maps/config")).browserKey);
+      hostedKey ||
+      localKey ||
+      (localReview ? null : (await api("/maps/config")).browserKey);
     if (!key)
       throw Error(
         "Google Maps está pendiente de configuración. Puedes conservar la dirección y abrirla en Ver mapa.",
@@ -39,6 +45,14 @@ export function loadGoogleMaps(): Promise<any> {
           callback: "delipinaMapsReady",
         });
       script.async = true;
+      (window as any).gm_authFailure = () => {
+        clearTimeout(timer);
+        reject(
+          Error(
+            "Google Maps rechazó la configuración de esta aplicación. Revisa la clave y sus dominios autorizados.",
+          ),
+        );
+      };
       script.onerror = () => {
         clearTimeout(timer);
         script.remove();

@@ -32,3 +32,8 @@ Places, Maps JavaScript y Routes son consumos diferentes. Una matriz de 6 puntos
 ## Límites de validación
 
 Las pruebas automatizadas verifican permisos, metadatos, vencimiento, idempotencia y tratamiento de matrices incompletas/no transitables. Una prueba con respuestas simuladas o parsers no acredita precisión de Google, configuración de credenciales ni GPS en segundo plano. Falta comprobar la dirección de Girón, el origen, el trazado real y la WebView Android usando las credenciales restringidas.
+
+
+## iOS / WKWebView
+
+Maps JavaScript puede omitir Referer desde `capacitor://localhost`. iOS usa `maps-native.html` alojado en el dominio HTTPS autorizado, reutilizando Maps JavaScript y Places con las restricciones y cupos existentes. No se habilitó Maps SDK for iOS ni se dejaron claves sin restricciones. La página valida los mensajes de su padre y nunca recibe la sesión del usuario. Los demás navegadores mantienen el mapa web existente.

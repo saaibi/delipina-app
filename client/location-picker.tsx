@@ -1,8 +1,21 @@
+import { nativeIOS } from "./native";
+import { HostedMap } from "./hosted-map";
 import React, { useEffect, useRef, useState } from "react";
 import Alert from "@mui/material/Alert";
 import { Button } from "./ui";
 import { loadGoogleMaps, mapsSearchUrl, useMapVisible } from "./google-maps";
-export function LocationPicker({ address, city, point, onChange }: any) {
+export function LocationPicker(props: any) {
+  return nativeIOS ? (
+    <HostedMap
+      kind="picker"
+      options={{ address: props.address, city: props.city, point: props.point }}
+      onChange={props.onChange}
+    />
+  ) : (
+    <WebLocationPicker {...props} />
+  );
+}
+export function WebLocationPicker({ address, city, point, onChange }: any) {
   const host = useRef<HTMLDivElement>(null),
     map = useRef<any>(null),
     marker = useRef<any>(null),

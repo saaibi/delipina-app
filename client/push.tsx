@@ -1,4 +1,4 @@
-import { nativeAndroid, nativeIOS, NativeBridge } from "./native";
+import { nativeApp, NativeBridge } from "./native";
 import React, { useEffect, useState } from "react";
 import { api } from "./offline";
 import { Button, Modal } from "./ui";
@@ -32,8 +32,8 @@ export function usePushPreferences(
     S(d.enabled);
     ST(
       d.enabled
-        ? "Notificaciones Android activas"
-        : "Notificaciones Android desactivadas",
+        ? "Notificaciones móviles activas"
+        : "Notificaciones móviles desactivadas",
     );
     A(false);
     return true;
@@ -43,10 +43,19 @@ export function usePushPreferences(
     window.addEventListener("native-push-linked", linked);
     return () => window.removeEventListener("native-push-linked", linked);
   }, [userId]);
+  useEffect(() => {
+    if (!userId || !nativeApp) return;
+    const listener = NativeBridge.addListener("pushTokenChanged", () => {
+      if (!localStorage.getItem(key)) void activate();
+    });
+    return () => {
+      void listener.then((l) => l.remove());
+    };
+  }, [userId]);
   async function activate(requestPermission = false) {
     E("");
     try {
-      if (nativeAndroid) {
+      if (nativeApp) {
         const device = await NativeBridge.pushToken();
         const result = await api("/native-push/register", {
           method: "POST",
@@ -129,12 +138,7 @@ export function usePushPreferences(
   }
   useEffect(() => {
     if (!userId) return;
-    if (nativeIOS) {
-      ST("Notificaciones de iPhone pendientes de configuración");
-      A(false);
-      return;
-    }
-    if (nativeAndroid) {
+    if (nativeApp) {
       if (localStorage.getItem(key)) {
         ST("Desactivadas por tu preferencia");
         S(false);
@@ -193,9 +197,7 @@ export function usePushPreferences(
     ask,
     error,
     available:
-      nativeAndroid ||
-      !!nativeId() ||
-      (available() && !!config?.vapidPublicKey),
+      nativeApp || !!nativeId() || (available() && !!config?.vapidPublicKey),
     activate: () => activate(true),
     disable,
     dismiss() {
@@ -238,8 +240,9 @@ export function NotificationSettings({ controller: p }: any) {
       <p>{p.status}</p>
       {p.error && <Alert severity="error">{p.error}</Alert>}
       <p>
-        Si el permiso está bloqueado, habilítalo en los ajustes del navegador.
-        La campana mantiene tus avisos dentro de la aplicación.
+        Si el permiso está bloqueado, habilítalo en los ajustes de
+        notificaciones de tu dispositivo o navegador. La campana mantiene tus
+        avisos dentro de la aplicación.
       </p>
     </section>
   );

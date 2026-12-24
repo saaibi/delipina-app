@@ -12,3 +12,7 @@ dist-server/
 client/public/sw.js
 
 **/.env.local
+
+*.p8
+*.p12
+*.mobileprovision

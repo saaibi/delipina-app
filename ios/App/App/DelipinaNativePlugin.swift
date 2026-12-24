@@ -1,6 +1,9 @@
 import AuthenticationServices
 import Capacitor
 import Foundation
+import FirebaseCore
+import FirebaseMessaging
+import UserNotifications
 import GoogleSignIn
 import QuickLook
 import Security
@@ -28,12 +31,16 @@ private enum DelipinaSession {
 
 @objc(DelipinaNativePlugin)
 final class DelipinaNativePlugin: CAPPlugin, CAPBridgedPlugin, URLSessionTaskDelegate, QLPreviewControllerDataSource, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
+    static weak var current: DelipinaNativePlugin?
+    private var pushCall: CAPPluginCall?
     let identifier = "DelipinaNativePlugin"
     let jsName = "DelipinaNative"
     let pluginMethods: [CAPPluginMethod] = [
         .init(name: "request", returnType: CAPPluginReturnPromise),
         .init(name: "signInGoogle", returnType: CAPPluginReturnPromise),
         .init(name: "signInApple", returnType: CAPPluginReturnPromise),
+        .init(name: "pushStatus", returnType: CAPPluginReturnPromise),
+        .init(name: "pushToken", returnType: CAPPluginReturnPromise),
         .init(name: "openAttachment", returnType: CAPPluginReturnPromise),
         .init(name: "launchNotice", returnType: CAPPluginReturnPromise)
     ]
@@ -74,7 +81,12 @@ final class DelipinaNativePlugin: CAPPlugin, CAPBridgedPlugin, URLSessionTaskDel
         }
         if path == "/logout", response.statusCode < 400 {
             DelipinaSession.clear()
-            await MainActor.run { GIDSignIn.sharedInstance.signOut() }
+            await MainActor.run {
+                GIDSignIn.sharedInstance.signOut()
+                UNUserNotificationCenter.current().removeAllDeliveredNotifications()
+                UIApplication.shared.applicationIconBadgeNumber = 0
+                if FirebaseApp.app() != nil { Messaging.messaging().isAutoInitEnabled = false }
+            }
         }
         if (response.mimeType ?? "").contains("application/json") {
             return ["status": response.statusCode, "data": data.isEmpty ? NSNull() : try JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])]
@@ -160,7 +172,75 @@ final class DelipinaNativePlugin: CAPPlugin, CAPBridgedPlugin, URLSessionTaskDel
             }
         }
     }
-    @objc func launchNotice(_ call: CAPPluginCall) { call.resolve([:]) }
+    override func load() {
+        Self.current = self
+        UNUserNotificationCenter.current().delegate = UIApplication.shared.delegate as? AppDelegate
+    }
+    @objc func pushStatus(_ call: CAPPluginCall) {
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+            call.resolve(["granted": [.authorized,.provisional,.ephemeral].contains(settings.authorizationStatus),"configured":FirebaseApp.app() != nil])
+        }
+    }
+    @objc func pushToken(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard FirebaseApp.app() != nil else { call.reject("Firebase iOS está pendiente de configuración."); return }
+            guard self.pushCall == nil else { call.reject("Ya hay una activación de notificaciones en curso."); return }
+            self.pushCall = call
+            UNUserNotificationCenter.current().requestAuthorization(options: [.alert,.badge,.sound]) { granted,error in
+                DispatchQueue.main.async {
+                    guard granted, error == nil else { self.pushCall = nil; call.reject("Habilita las notificaciones de Delipiña en Ajustes del iPhone."); return }
+                    Messaging.messaging().isAutoInitEnabled = true
+                    if UIApplication.shared.isRegisteredForRemoteNotifications && Messaging.messaging().apnsToken != nil { self.apnsRegistered(error: nil) }
+                    else { UIApplication.shared.registerForRemoteNotifications() }
+                    DispatchQueue.main.asyncAfter(deadline: .now()+30) {
+                        if self.pushCall === call { self.pushCall = nil; call.reject("Apple no respondió al registro de notificaciones. Intenta nuevamente.") }
+                    }
+                }
+            }
+        }
+    }
+    func apnsRegistered(error: Error?) {
+        guard let call = pushCall else { return }
+        if error != nil { pushCall = nil; call.reject("No fue posible registrar las notificaciones con Apple."); return }
+        Messaging.messaging().token { token,error in
+            DispatchQueue.main.async {
+                guard self.pushCall === call else { return }
+                self.pushCall = nil
+                guard error == nil, let token = token else { call.reject("Firebase no pudo obtener el token de notificaciones."); return }
+                let defaults = UserDefaults.standard
+                var key = defaults.string(forKey: "delipina.push.device")
+                if key == nil { key = (UUID().uuidString+UUID().uuidString).replacingOccurrences(of: "-",with: "").lowercased(); defaults.set(key,forKey: "delipina.push.device") }
+                call.resolve(["token":token,"deviceKey":key!,"platform":"ios"])
+            }
+        }
+    }
+    func tokenChanged() {
+        DispatchQueue.main.async { if self.pushCall == nil { self.notifyListeners("pushTokenChanged",data: [:]) } }
+    }
+    func handleNotice(_ notice: [String:Any]) {
+        let action = notice["action"] as? String ?? ""
+        guard ["confirm","reject"].contains(action), let target = notice["target_id"] as? String, UUID(uuidString:target) != nil, let id = notice["id"] as? String else { notifyListeners("notificationAction",data:notice); return }
+        Task {
+            let response = try? await perform(path: "/orders/"+target+"/action",method:"POST",body:["action":action,"notificationId":id,"revision":Int(notice["revision"] as? String ?? "") ?? 0])
+            await MainActor.run {
+                self.notifyListeners("refresh",data:[:])
+                self.notifyListeners("notificationAction",data:notice)
+                if (response?["status"] as? Int ?? 500) >= 400, let message = (response?["data"] as? [String:Any])?["error"] as? String {
+                    let alert=UIAlertController(title:"No se completó la acción",message:message,preferredStyle:.alert)
+                    alert.addAction(UIAlertAction(title:"Entendido",style:.default)); self.bridge?.viewController?.present(alert,animated:true)
+                }
+            }
+        }
+    }
+    @objc func launchNotice(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            let delegate = UIApplication.shared.delegate as? AppDelegate
+            let notice = delegate?.pendingNotice
+            delegate?.pendingNotice = nil
+            if let notice = notice, ["confirm","reject"].contains(notice["action"] as? String ?? "") { self.handleNotice(notice); call.resolve([:]) }
+            else { call.resolve(notice ?? [:]) }
+        }
+    }
     @objc func openAttachment(_ call: CAPPluginCall) {
         let path = call.getString("path") ?? ""
         guard path.range(of: "^/(payments/[a-f0-9-]+/proof|invoices/[a-f0-9-]+/photo)$", options: .regularExpression) != nil else { call.reject("Comprobante no disponible."); return }

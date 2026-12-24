@@ -17,7 +17,7 @@ const limits = new Map<string, { until: number; count: number }>();
 export class NativePushController {
   @Post("pair") @HttpCode(200) async pair(@Req() req: any) {
     if (!fcmConfigured())
-      fail(503, "Notificaciones Android pendientes de configurar");
+      fail(503, "Notificaciones móviles pendientes de configurar");
     const ip = req.ip || "unknown",
       now = Date.now(),
       rate = limits.get(ip);
@@ -57,8 +57,11 @@ export class NativePushController {
   async register(@Req() req: any) {
     const u = auth(req);
     if (!fcmConfigured())
-      fail(503, "Notificaciones Android pendientes de configurar");
+      fail(503, "Notificaciones móviles pendientes de configurar");
     const { token, deviceKey } = req.body;
+    const platform = req.body.platform || "android";
+    if (!["android", "ios"].includes(platform))
+      fail(400, "Plataforma inválida");
     if (
       typeof token !== "string" ||
       token.length < 30 ||
@@ -69,8 +72,8 @@ export class NativePushController {
       fail(400, "Dispositivo inválido");
     const row = (
       await pool.query(
-        `INSERT INTO native_push_devices(id,device_hash,token,user_id,enabled) VALUES($1,$2,$3,$4,true) ON CONFLICT(device_hash) DO UPDATE SET token=excluded.token,user_id=excluded.user_id,enabled=true,pair_hash=NULL,expires_at=NULL,updated_at=now() RETURNING id`,
-        [randomUUID(), digest(deviceKey), token, u.id],
+        `INSERT INTO native_push_devices(id,device_hash,token,user_id,enabled,platform) VALUES($1,$2,$3,$4,true,$5) ON CONFLICT(device_hash) DO UPDATE SET token=excluded.token,user_id=excluded.user_id,platform=excluded.platform,enabled=true,pair_hash=NULL,expires_at=NULL,updated_at=now() RETURNING id`,
+        [randomUUID(), digest(deviceKey), token, u.id, platform],
       )
     ).rows[0];
     return { id: row.id };

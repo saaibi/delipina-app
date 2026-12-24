@@ -1,7 +1,16 @@
+import { nativeIOS } from "./native";
+import { HostedMap } from "./hosted-map";
 import React, { useEffect, useRef, useState } from "react";
 import Alert from "@mui/material/Alert";
 import { loadGoogleMaps, useMapVisible } from "./google-maps";
-export function GoogleMapCanvas({
+export function GoogleMapCanvas(props: any) {
+  return nativeIOS ? (
+    <HostedMap kind="canvas" options={props} />
+  ) : (
+    <WebGoogleMapCanvas {...props} />
+  );
+}
+export function WebGoogleMapCanvas({
   points,
   geometry,
   viewport,

@@ -31,6 +31,10 @@ export default defineConfig({
   ],
   build: {
     rolldownOptions: {
+      input: {
+        main: path.resolve("client/index.html"),
+        mapsNative: path.resolve("client/maps-native.html"),
+      },
       onwarn(warning, handler) {
         if (warning.code === "MODULE_LEVEL_DIRECTIVE") return;
         handler(warning);

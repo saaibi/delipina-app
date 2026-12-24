@@ -134,3 +134,14 @@ Xcode confirmó `App 1.0 (3) uploaded` a las 21:01 (Bogotá) del 23/12/2026. Se 
 
 
 Confirmación final: build 3 procesado, declaración completada con la misma respuesta sin Francia y estado **Testing** en el grupo interno **Pruebas Delipiña** (1 tester). Se guardaron instrucciones para probar Apple Login, vinculación, cabecera, navegación flotante y orientación. No se añadieron testers ni se modificaron sus permisos. La prueba funcional con la cuenta Apple y el iPhone real sigue pendiente del usuario.
+
+
+### Mapas y Firebase iOS — build 4
+
+Se registró Delipiña iOS en Firebase `delipina-app-2026`, bundle `com.delipina.app`, y se integró FirebaseMessaging 13.3.0 por Swift Package Manager. La configuración pública del SDK se reconstruyó localmente a partir del App ID mostrado por Firebase y la clave iOS autogenerada mostrada por Google Cloud, porque la descarga del plist no fue entregada por el navegador integrado. El archivo se conserva excluido de Git. Push Notifications figura habilitado en Apple. Se creó la clave APNs `L65NTAG7F8`, producción, limitada al tópico `com.delipina.app`; la descarga figura completada en Apple pero no se localizó el archivo `.p8`. **No se ha cargado esa clave en Firebase y las push iOS no están listas para entrega real.** Hay que recuperar la descarga o, con confirmación del propietario, revocar y reemplazar la clave. No se reutilizaron claves de otras aplicaciones.
+
+El puente iOS solicita permisos, registra APNs/FCM y renueva el token. El servidor conserva plataforma por dispositivo (migración 035), mantiene Android data-only y entrega a iOS alertas APNs con cliente, horario, estado, badge y collapse ID estable. Al tocar se abre el aviso; las acciones Aceptar/Rechazar se validan en el servidor con rol, pedido y revisión. Al cerrar sesión se deshabilita el dispositivo y se limpian avisos nativos.
+
+Los mapas de iOS se alojan dentro de un frame HTTPS del dominio de Delipiña para que la clave web mantenga sus restricciones de dominio. El frame recibe únicamente la clave pública de navegador y los datos del mapa, sin cookies de sesión ni tokens de acceso. El intercambio comprueba origen, ventana e ID aleatorio; las coordenadas se validan antes de guardarse. Solo la página de mapas admite el frame nativo; las demás páginas conservan X-Frame-Options. Se probó en localhost:3007 la carga, búsqueda y selección de Plaza de Mercado San Francisco y la devolución de coordenadas a la aplicación. La prueba física en iPhone queda pendiente.
+
+Validación: 95 pruebas aprobadas con base temporal, TypeScript/build web y análisis sintáctico Swift. El build 4 requiere compilación y firma real antes de distribuirse. La web se publica mediante GitHub/Render; no se envían notificaciones sintéticas a clientes para verificar credenciales.

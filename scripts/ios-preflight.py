@@ -18,6 +18,7 @@ checks = {
     'Identificador de Delipiña': 'PRODUCT_BUNDLE_IDENTIFIER = com.delipina.app;' in project,
     'Equipo Apple en Debug y Release': project.count('DEVELOPMENT_TEAM = FJD6DR78JV;') == 2,
     'Permisos de comprobantes y ubicación': all(info.get(k) for k in ['NSCameraUsageDescription', 'NSPhotoLibraryUsageDescription', 'NSLocationWhenInUseUsageDescription']),
+    'Configuración Firebase iOS presente': (root / 'ios/App/App/GoogleService-Info.plist').exists(),
     'Puente nativo incluido en el proyecto': 'DelipinaNativePlugin.swift in Sources' in project,
 }
 if '--signing' in sys.argv:

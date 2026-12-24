@@ -196,6 +196,17 @@ export function configureApp(app: any) {
       crossOriginOpenerPolicy: { policy: "same-origin-allow-popups" },
     }),
   );
+  app.use((req, res, next) => {
+    if (req.path === "/maps-native.html") {
+      res.removeHeader("X-Frame-Options");
+      res.setHeader(
+        "Content-Security-Policy",
+        "frame-ancestors 'self' capacitor://localhost http://localhost https://localhost",
+      );
+      res.setHeader("Cache-Control", "no-store");
+    }
+    next();
+  });
   app.use(express.json({ limit: "12mb" }));
   app.use(cookieParser());
   app.use(async (req, res, next) => {

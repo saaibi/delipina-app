@@ -1045,7 +1045,9 @@ test('FCM nativo exige sesión y mueve el dispositivo al usuario que inicia sesi
  const created=await call('client','post','/native-push/register',{deviceKey,token});assert.equal(created.status,200);id=created.body.id;
  const rotated=await call('client','post','/native-push/register',{deviceKey,token:token+'rotated'});assert.equal(rotated.body.id,id);
  assert.equal((await call('admin','put','/native-push/device',{id,enabled:false})).status,404);
- const moved=await call('admin','post','/native-push/register',{deviceKey,token});assert.equal(moved.body.id,id);
+ assert.equal((await call('client','post','/native-push/register',{deviceKey,token,platform:'invalid'})).status,400);
+ const moved=await call('admin','post','/native-push/register',{deviceKey,token,platform:'ios'});
+ assert.equal((await pool.query('SELECT platform FROM native_push_devices WHERE id=$1',[id])).rows[0].platform,'ios');assert.equal(moved.body.id,id);
  assert.equal((await call('client','get','/native-push/device?id='+id)).body.id,null);
  assert.equal((await call('admin','get','/native-push/device?id='+id)).body.enabled,true);
  assert.equal((await call('admin','put','/native-push/device',{id,enabled:false})).status,200);

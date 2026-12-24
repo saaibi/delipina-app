@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+        D34000000000000000000001 /* FirebaseMessaging in Frameworks */ = {isa = PBXBuildFile; productRef = D34000000000000000000002; };
+        D34000000000000000000003 /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = D34000000000000000000004; };
+        D34000000000000000000005 /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = D34000000000000000000006; };
         D31000000000000000000001 /* DelipinaNativePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = D31000000000000000000002; };
         D31000000000000000000003 /* GoogleSignIn in Frameworks */ = {isa = PBXBuildFile; productRef = D31000000000000000000004; };
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
@@ -21,6 +24,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+        D34000000000000000000006 /* GoogleService-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "GoogleService-Info.plist"; sourceTree = "<group>"; };
         D31000000000000000000002 /* DelipinaNativePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DelipinaNativePlugin.swift; sourceTree = "<group>"; };
 		2FAD9762203C412B000D30F8 /* config.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = config.xml; sourceTree = "<group>"; };
 		50379B222058CBB4000EE86E /* capacitor.config.json */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.json; path = capacitor.config.json; sourceTree = "<group>"; };
@@ -42,6 +46,8 @@
 			files = (
 				4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */,
                 D31000000000000000000003,
+                D34000000000000000000001,
+                D34000000000000000000003,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -68,6 +74,7 @@
 		504EC3061FED79650016851F /* App */ = {
 			isa = PBXGroup;
 			children = (
+                D34000000000000000000006,
 				9582B6822FE993A50072D4E8 /* SceneDelegate.swift */,
                 D31000000000000000000002,
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
@@ -101,6 +108,8 @@
 			packageProductDependencies = (
 				4D22ABE82AF431CB00220026 /* CapApp-SPM */,
                 D31000000000000000000004,
+                D34000000000000000000002,
+                D34000000000000000000004,
 			);
 			productName = App;
 			productReference = 504EC3041FED79650016851F /* App.app */;
@@ -134,6 +143,7 @@
 			packageReferences = (
 				D4C12C0A2AAA248700AAC8A2 /* XCLocalSwiftPackageReference "CapApp-SPM" */,
                 D31000000000000000000005,
+                D34000000000000000000007,
 			);
 			productRefGroup = 504EC3051FED79650016851F /* Products */;
 			projectDirPath = "";
@@ -150,6 +160,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				504EC3121FED79650016851F /* LaunchScreen.storyboard in Resources */,
+                D34000000000000000000005,
 				50B271D11FEDC1A000F3C39B /* public in Resources */,
 				504EC30F1FED79650016851F /* Assets.xcassets in Resources */,
 				50379B232058CBB4000EE86E /* capacitor.config.json in Resources */,
@@ -308,9 +319,10 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
+                CODE_SIGN_INJECT_BASE_ENTITLEMENTS = YES;
                 CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
                 DEVELOPMENT_TEAM = FJD6DR78JV;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 4;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -332,9 +344,10 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
+                CODE_SIGN_INJECT_BASE_ENTITLEMENTS = YES;
                 CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
                 DEVELOPMENT_TEAM = FJD6DR78JV;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 4;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -381,9 +394,12 @@
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCRemoteSwiftPackageReference section */
+        D34000000000000000000007 = {isa = XCRemoteSwiftPackageReference; repositoryURL = "https://github.com/firebase/firebase-ios-sdk.git"; requirement = {kind = exactVersion; version = 13.3.0; }; };
         D31000000000000000000005 = {isa = XCRemoteSwiftPackageReference; repositoryURL = "https://github.com/google/GoogleSignIn-iOS"; requirement = {kind = exactVersion; version = 10.1.0; }; };
 /* End XCRemoteSwiftPackageReference section */
 /* Begin XCSwiftPackageProductDependency section */
+        D34000000000000000000002 = {isa = XCSwiftPackageProductDependency; package = D34000000000000000000007; productName = FirebaseMessaging; };
+        D34000000000000000000004 = {isa = XCSwiftPackageProductDependency; package = D34000000000000000000007; productName = FirebaseCore; };
         D31000000000000000000004 = {isa = XCSwiftPackageProductDependency; package = D31000000000000000000005; productName = GoogleSignIn; };
 		4D22ABE82AF431CB00220026 /* CapApp-SPM */ = {
 			isa = XCSwiftPackageProductDependency;
