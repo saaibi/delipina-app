@@ -125,3 +125,6 @@ Validación: 93 pruebas en base temporal aprobadas, incluidas firma, audiencia, 
 
 
 La misma compilación incorpora navegación inferior flotante compartida por iOS/Android. El AppBar nativo queda fijo con espacio para la zona segura; el viewport permite `viewport-fit=cover` y iOS usa `contentInset=never` para no duplicar el ajuste del sistema. Se revisó la cabecera, el menú de perfil y la barra inferior en una vista de navegador de 390 píxeles. Falta comprobar los insets físicos en un iPhone y Android reales.
+
+
+La compilación nativa 1.0 (2) se archivó correctamente desde Xcode con AuthenticationServices. Durante la preparación de navegación se detectó una distribución del build 2 en curso; los ajustes de navegación se entregarán en build 3 para distinguir los paquetes. La verificación HTTPS en producción confirmó que el reto Apple existe y rechaza credenciales inválidas. Sigue pendiente una autenticación Apple real con el dispositivo del titular.
