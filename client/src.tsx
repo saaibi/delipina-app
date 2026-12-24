@@ -1244,6 +1244,11 @@ function App() {
       {drawer && (
         <NoticeDrawer
           onClose={() => D(false)}
+          onDeleteAll={() => run(async () => {
+            await api("/notifications", { method: "DELETE" });
+            await refresh();
+            return true;
+          })}
           onMarkRead={() =>
             run(async () => {
               await api("/notifications/read", { method: "POST" });

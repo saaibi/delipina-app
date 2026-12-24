@@ -36,6 +36,19 @@ export class NotificationsController {
   @HttpCode(200)
   async getNotificationPage(@Req() req: any) {
     const u = auth(req);
+    if (
+      req.query.filter !== undefined &&
+      !["all", "unread"].includes(req.query.filter)
+    )
+      fail(400, "Filtro de notificaciones inválido");
+    const unreadOnly = req.query.filter === "unread";
+    const totals = (
+      await pool.query(
+        `SELECT count(*)::int AS total,count(*) FILTER (WHERE NOT n.read)::int AS unread
+       FROM notifications n LEFT JOIN orders o ON o.id=n.order_id WHERE ${noticeVisibility()}`,
+        [u.id, u.role],
+      )
+    ).rows[0];
     let after: { updatedAt: string; id: string } | null = null;
     if (req.query.cursor !== undefined) {
       try {
@@ -67,13 +80,14 @@ export class NotificationsController {
     const result = await pool.query(
       `SELECT n.*,to_char(n.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_time,o.window_start,o.window_end,o.status AS current_status,(SELECT name FROM users WHERE id=o.client_id) client_name
        FROM notifications n LEFT JOIN orders o ON o.id=n.order_id
-       WHERE ${noticeVisibility()} ${after ? "AND (n.updated_at,n.id)<($3::timestamptz,$4::uuid)" : ""}
+       WHERE ${noticeVisibility()} ${unreadOnly ? "AND NOT n.read" : ""} ${after ? "AND (n.updated_at,n.id)<($3::timestamptz,$4::uuid)" : ""}
        ORDER BY n.updated_at DESC,n.id DESC LIMIT 21`,
       after ? [u.id, u.role, after.updatedAt, after.id] : [u.id, u.role],
     );
     const page = result.rows.slice(0, 20);
     const last = page.at(-1);
     return {
+      totals,
       rows: page.map(({ cursor_time, ...n }) => ({
         ...n,
         title: noticeTitle(n.title),
@@ -166,9 +180,26 @@ export class NotificationsController {
     @Res({ passthrough: true }) res: Response,
   ) {
     const u = auth(req);
-    await pool.query("UPDATE notifications SET read=true WHERE user_id=$1", [
-      u.id,
-    ]);
+    await pool.query(
+      `UPDATE notifications SET read=true WHERE id IN
+       (SELECT n.id FROM notifications n LEFT JOIN orders o ON o.id=n.order_id WHERE ${noticeVisibility()})`,
+      [u.id, u.role],
+    );
+    await broadcast();
+    return { ok: true };
+  }
+  @Delete("notifications")
+  @HttpCode(200)
+  async clearNotifications(@Req() req: any) {
+    const u = auth(req);
+    // Keep each event's identity so later status updates reuse the same notice.
+    // Future/unauthorized notices and other accounts are never cleared.
+    await pool.query(
+      `UPDATE notifications SET read=true,dismissed=true WHERE id IN
+       (SELECT n.id FROM notifications n LEFT JOIN orders o ON o.id=n.order_id WHERE ${noticeVisibility()})`,
+      [u.id, u.role],
+    );
+    await broadcast();
     return { ok: true };
   }
   @Post("push")

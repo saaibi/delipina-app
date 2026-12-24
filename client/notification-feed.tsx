@@ -3,10 +3,15 @@ import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import CircularProgress from "@mui/material/CircularProgress";
 import Alert from "@mui/material/Alert";
+import Tabs from "@mui/material/Tabs";
+import Tab from "@mui/material/Tab";
+import Badge from "@mui/material/Badge";
 import { cached } from "./offline";
 import { NotificationList } from "./notifications";
 
 export function NotificationFeed({ refreshToken, ...props }: any) {
+  const [filter, setFilter] = useState("all");
+  const [totals, setTotals] = useState({ total: 0, unread: 0 });
   const [rows, setRows] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -19,8 +24,9 @@ export function NotificationFeed({ refreshToken, ...props }: any) {
   const end = useRef<HTMLDivElement>(null);
   const fetchPage = (after: string | null) =>
     cached(
-      "/notifications/page" +
-        (after ? "?cursor=" + encodeURIComponent(after) : ""),
+      "/notifications/page?filter=" +
+        filter +
+        (after ? "&cursor=" + encodeURIComponent(after) : ""),
     );
 
   useEffect(() => {
@@ -37,6 +43,7 @@ export function NotificationFeed({ refreshToken, ...props }: any) {
         do {
           const page = await fetchPage(next);
           if (current !== generation.current) return;
+          if (page.totals) setTotals(page.totals);
           collected.push(...page.rows);
           next = page.nextCursor;
           loaded++;
@@ -57,7 +64,7 @@ export function NotificationFeed({ refreshToken, ...props }: any) {
     return () => {
       generation.current++;
     };
-  }, [refreshToken, retry]);
+  }, [refreshToken, retry, filter]);
 
   const loadMore = async () => {
     if (busy.current || !cursor.current) return;
@@ -68,6 +75,7 @@ export function NotificationFeed({ refreshToken, ...props }: any) {
     try {
       const page = await fetchPage(cursor.current);
       if (current !== generation.current) return;
+      if (page.totals) setTotals(page.totals);
       setRows((previous) => [
         ...new Map([...previous, ...page.rows].map((n) => [n.id, n])).values(),
       ]);
@@ -108,6 +116,42 @@ export function NotificationFeed({ refreshToken, ...props }: any) {
 
   return (
     <>
+      <Tabs
+        value={filter}
+        onChange={(_, value) => {
+          if (value === filter) return;
+          pages.current = 1;
+          cursor.current = null;
+          setRows([]);
+          setHasMore(false);
+          setFilter(value);
+        }}
+        variant="fullWidth"
+        aria-label="Filtrar notificaciones"
+        sx={{ mb: 2, minHeight: 48 }}
+      >
+        {[
+          ["all", "Todas", totals.total],
+          ["unread", "Sin leer", totals.unread],
+        ].map(([value, label, count]) => (
+          <Tab
+            key={value}
+            value={value}
+            aria-label={`${label}: ${count}`}
+            label={
+              <Badge
+                badgeContent={count}
+                showZero
+                max={9999}
+                color="primary"
+                sx={{ px: 1.5, "& .MuiBadge-badge": { right: -4 } }}
+              >
+                {label}
+              </Badge>
+            }
+          />
+        ))}
+      </Tabs>
       {(rows.length > 0 || (!loading && !error)) && (
         <NotificationList rows={rows} {...props} />
       )}

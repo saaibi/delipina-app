@@ -1,6 +1,9 @@
 import { nativeApp } from "./native";
 import AccessTime from "@mui/icons-material/AccessTime";
 import MoreVert from "@mui/icons-material/MoreVert";
+import DeleteOutline from "@mui/icons-material/Delete";
+import DoneAll from "@mui/icons-material/DoneAll";
+import DialogActions from "@mui/material/DialogActions";
 import { isModuleEnabled, featureForView } from "../shared/modules";
 import Warehouse from "@mui/icons-material/Warehouse";
 import Avatar from "@mui/material/Avatar";
@@ -840,7 +843,23 @@ export function SecondaryActions({ role, user, onAction, settings }: any) {
   );
 }
 
-export function NoticeDrawer({ onClose, onMarkRead, children }: any) {
+export function NoticeDrawer({
+  onClose,
+  onMarkRead,
+  onDeleteAll,
+  children,
+}: any) {
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [working, setWorking] = useState(false);
+  const bulkAction = async (action: () => Promise<any>) => {
+    if (working) return;
+    setWorking(true);
+    try {
+      await action();
+    } finally {
+      setWorking(false);
+    }
+  };
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
   const swipe = useRef<{ x: number; y: number } | null>(null);
   return (
@@ -924,16 +943,67 @@ export function NoticeDrawer({ onClose, onMarkRead, children }: any) {
           onClose={() => setMenuAnchor(null)}
         >
           <MenuItem
+            disabled={working}
             onClick={() => {
               setMenuAnchor(null);
-              void onMarkRead();
+              void bulkAction(onMarkRead);
             }}
           >
-            Marcar todo leído
+            <ListItemIcon>
+              <DoneAll fontSize="small" />
+            </ListItemIcon>
+            Marcar todo como leído
+          </MenuItem>
+          <MenuItem
+            disabled={working}
+            sx={{ color: "error.main" }}
+            onClick={() => {
+              setMenuAnchor(null);
+              setConfirmDelete(true);
+            }}
+          >
+            <ListItemIcon sx={{ color: "error.main" }}>
+              <DeleteOutline fontSize="small" />
+            </ListItemIcon>
+            Eliminar todo
           </MenuItem>
         </Menu>
         {children}
       </Box>
+      <Dialog
+        open={confirmDelete}
+        onClose={() => {
+          if (!working) setConfirmDelete(false);
+        }}
+        aria-labelledby="delete-notices-title"
+      >
+        <DialogTitle id="delete-notices-title">
+          ¿Eliminar todas las notificaciones?
+        </DialogTitle>
+        <DialogContent>
+          <Typography>
+            Se quitarán todas tus notificaciones de la lista, incluidas las que
+            ya leíste. Los pedidos no se modificarán.
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <MuiButton disabled={working} onClick={() => setConfirmDelete(false)}>
+            Cancelar
+          </MuiButton>
+          <MuiButton
+            color="error"
+            variant="contained"
+            disabled={working}
+            onClick={() =>
+              void bulkAction(async () => {
+                if (await onDeleteAll()) setConfirmDelete(false);
+              })
+            }
+          >
+            Eliminar todo
+          </MuiButton>
+        </DialogActions>
+      </Dialog>
     </Drawer>
   );
 }

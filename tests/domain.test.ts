@@ -34,6 +34,38 @@ test("Notificaciones: páginas de 20, cursor estable y aislamiento de usuario", 
   assert.equal((await page(Buffer.from(JSON.stringify({updatedAt:'2026-01-01T12:00:00.123456Z',id:'invalid'})).toString('base64url'))).status,400);
   assert.equal((await request(app).get('/api/notifications').set('Cookie','session='+token)).status,200);
 });
+test("Notificaciones: contadores globales, filtro sin leer y acciones masivas aisladas", async () => {
+  const id = randomUUID(), other = randomUUID(), token = randomUUID();
+  await pool.query("INSERT INTO users(id,email,name,role) VALUES($1,$2,'Avisos','client'),($3,$4,'Privado','client')", [id,id+'@notice.test',other,other+'@notice.test']);
+  await pool.query("INSERT INTO sessions(token,user_id,expires_at) VALUES($1,$2,now()+interval '1 day')", [token,id]);
+  const ids = Array.from({length:45},()=>randomUUID()).sort().reverse();
+  for (let i=0;i<ids.length;i++) await pool.query("INSERT INTO notifications(id,user_id,event_key,title,module,read,updated_at) VALUES($1,$2,$1::uuid::text,'Prueba','orders',$3,'2026-01-01T12:00:00.123456Z')", [ids[i],id,i<30]);
+  const future=randomUUID(), hidden=randomUUID(), privateId=randomUUID();
+  await pool.query("INSERT INTO notifications(id,user_id,event_key,title,module,available_at,dismissed) VALUES($1,$4,$1::uuid::text,'Futuro','orders',now()+interval '1 day',false),($2,$4,$2::uuid::text,'Oculto','orders',now(),true),($3,$5,$3::uuid::text,'Privado','orders',now(),false)", [future,hidden,privateId,id,other]);
+  const api=(method,path)=>request(app)[method]('/api'+path).set('Cookie','session='+token).set('Origin',origin);
+  const first=await api('get','/notifications/page');
+  assert.equal(first.status,200); assert.equal(first.body.rows.length,20);
+  assert.deepEqual(first.body.totals,{total:45,unread:15});
+  // Unread items beyond page one must still be found and counted server-side.
+  const unread=await api('get','/notifications/page?filter=unread');
+  assert.deepEqual(unread.body.rows.map(n=>n.id),ids.slice(30));
+  assert.equal(unread.body.nextCursor,null); assert.deepEqual(unread.body.totals,first.body.totals);
+  assert.equal((await api('get','/notifications/page?filter=invalid')).status,400);
+  assert.equal((await request(app).delete('/api/notifications').set('Origin',origin)).status,401);
+  assert.equal((await api('post','/notifications/read').send({})).status,200);
+  assert.deepEqual((await api('get','/notifications/page?filter=unread')).body.totals,{total:45,unread:0});
+  assert.equal((await pool.query('SELECT read FROM notifications WHERE id=$1',[future])).rows[0].read,false);
+  assert.equal((await api('delete','/notifications').send({})).status,200);
+  const cleared=await api('get','/notifications/page');
+  assert.deepEqual(cleared.body.totals,{total:0,unread:0}); assert.equal(cleared.body.rows.length,0);
+  assert.equal((await pool.query('SELECT dismissed FROM notifications WHERE id=$1',[privateId])).rows[0].dismissed,false);
+  assert.equal((await pool.query('SELECT dismissed FROM notifications WHERE id=$1',[future])).rows[0].dismissed,false);
+  assert.equal((await pool.query('SELECT count(*)::int AS total FROM notifications WHERE id=ANY($1::uuid[])',[ids])).rows[0].total,45);
+  // A later event revision can resurface without duplicating its identity.
+  await pool.query('UPDATE notifications SET dismissed=false,read=false,revision=revision+1,updated_at=clock_timestamp() WHERE id=$1',[ids[0]]);
+  const renewed=await api('get','/notifications/page?filter=unread');
+  assert.equal(renewed.body.rows[0].id,ids[0]); assert.deepEqual(renewed.body.totals,{total:1,unread:1});
+});
 const users: Record<string, any> = {};
 async function login(role) {
   const r = await request(app)
