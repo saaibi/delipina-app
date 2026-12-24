@@ -1,6 +1,6 @@
 # Delipiña: preparación para Apple
 
-Estado: registro creado y verificado en App Store Connect el 23 de diciembre de 2026. Delipiña iOS 1.0 figura como **Prepare for Submission**. La compilación **1.0 (1)** se subió correctamente desde el Organizador de Xcode. Pendiente confirmar el procesamiento en TestFlight; no se ha enviado a App Review.
+Estado: registro creado y verificado en App Store Connect el 23 de diciembre de 2026. Delipiña iOS 1.0 figura como **Prepare for Submission**. La compilación **1.0 (1)** se subió correctamente desde el Organizador de Xcode. Procesada y visible en TestFlight con estado **Missing Compliance**: falta completar la declaración de cifrado. No se ha enviado a App Review.
 
 ## Registro confirmado en Apple
 
@@ -101,3 +101,11 @@ La sincronización de Capacitor y una compilación sin firma no equivalen a una 
 - Se completó la distribución mediante el Organizador de Xcode usando App Store Connect. Resultado visible: **App upload complete: App 1.0 (1) uploaded** y estado **Uploaded to Apple**.
 - En la primera comprobación posterior, TestFlight todavía no mostraba builds. La subida está confirmada, pero falta que Apple termine el procesamiento y revisar cualquier condición de cumplimiento o distribución a testers.
 - Sign in with Apple, APNs, eliminación de cuenta y revisión pública siguen pendientes; no se ha declarado la app lista para publicar en App Store.
+
+## Procesamiento confirmado en TestFlight
+
+- Apple muestra iOS 1.0, build 1. Enlace: https://appstoreconnect.apple.com/teams/3236e1b1-4cc5-4bf6-82c6-9cb2c51030c7/apps/6851427403/testflight/ios/44d2ddab-02d0-4cc7-ba5d-fa332b2fed03
+- Estado observado: Missing Compliance. El paquete contiene SQLCipher; no se ha marcado que únicamente incorpora el cifrado de Apple.
+- Declaración preparada como algoritmos estándar fuera del sistema operativo. El siguiente paso pregunta si la app se distribuirá en Francia. Pendiente confirmación del titular; todavía no se guardó esa declaración.
+- Referencia oficial: https://developer.apple.com/help/app-store-connect/reference/app-information/export-compliance-documentation-for-encryption
+- Todavía no se han creado grupos ni enviado invitaciones a testers.
