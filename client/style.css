@@ -1337,11 +1337,12 @@ footer {
 }
 .notice-heading h2 {
   margin: 0;
+  min-width: 0;
+  font-size: 1.35rem;
 }
 .notice-heading .MuiIconButton-root {
   color: #183d2c;
   flex-shrink: 0;
-  margin-left: auto;
 }
 .schedule-row > .MuiTextField-root {
   min-width: 0;

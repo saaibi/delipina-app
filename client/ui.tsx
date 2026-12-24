@@ -1,5 +1,6 @@
 import { nativeApp } from "./native";
 import AccessTime from "@mui/icons-material/AccessTime";
+import MoreVert from "@mui/icons-material/MoreVert";
 import { isModuleEnabled, featureForView } from "../shared/modules";
 import Warehouse from "@mui/icons-material/Warehouse";
 import Avatar from "@mui/material/Avatar";
@@ -839,7 +840,9 @@ export function SecondaryActions({ role, user, onAction, settings }: any) {
   );
 }
 
-export function NoticeDrawer({ onClose, header, children }: any) {
+export function NoticeDrawer({ onClose, onMarkRead, children }: any) {
+  const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
+  const swipe = useRef<{ x: number; y: number } | null>(null);
   return (
     <Drawer
       anchor="right"
@@ -848,7 +851,7 @@ export function NoticeDrawer({ onClose, header, children }: any) {
       sx={{
         zIndex: 1300,
         "& .MuiDrawer-paper": {
-          width: 390,
+          width: { xs: "100%", sm: 390 },
           maxWidth: "100%",
           boxSizing: "border-box",
           overflow: "hidden",
@@ -859,7 +862,6 @@ export function NoticeDrawer({ onClose, header, children }: any) {
         },
       }}
     >
-      <Box sx={{ flexShrink: 0 }}>{header}</Box>
       <Box
         data-notification-scroll
         sx={{
@@ -867,8 +869,69 @@ export function NoticeDrawer({ onClose, header, children }: any) {
           minHeight: 0,
           overflowY: "auto",
           overscrollBehavior: "contain",
+          touchAction: "pan-y",
+        }}
+        onPointerDown={(e) => {
+          // Cards keep their own accept/reject/clear gesture.
+          if (
+            !window.matchMedia("(max-width: 599.95px)").matches ||
+            (e.target as HTMLElement).closest("li,button,a,input")
+          )
+            return;
+          swipe.current = { x: e.clientX, y: e.clientY };
+        }}
+        onPointerMove={(e) => {
+          if (!swipe.current) return;
+          const dx = e.clientX - swipe.current.x,
+            dy = e.clientY - swipe.current.y;
+          if (Math.abs(dy) > 20 && Math.abs(dy) > Math.abs(dx))
+            swipe.current = null;
+          else if (dx > 12 && dx > Math.abs(dy) * 1.5)
+            e.currentTarget.setPointerCapture(e.pointerId);
+        }}
+        onPointerCancel={() => {
+          swipe.current = null;
+        }}
+        onPointerUp={(e) => {
+          if (!swipe.current) return;
+          const dx = e.clientX - swipe.current.x,
+            dy = e.clientY - swipe.current.y;
+          swipe.current = null;
+          if (dx >= 85 && dx > Math.abs(dy) * 1.5) onClose();
         }}
       >
+        <div className="notice-heading">
+          <h2>Notificaciones</h2>
+          <Box sx={{ display: "flex", flexShrink: 0 }}>
+            <IconButton
+              aria-label="Más opciones de notificaciones"
+              aria-haspopup="menu"
+              aria-expanded={!!menuAnchor}
+              aria-controls={menuAnchor ? "notification-options" : undefined}
+              onClick={(e) => setMenuAnchor(e.currentTarget)}
+            >
+              <MoreVert />
+            </IconButton>
+            <IconButton aria-label="Cerrar notificaciones" onClick={onClose}>
+              <Close />
+            </IconButton>
+          </Box>
+        </div>
+        <Menu
+          id="notification-options"
+          anchorEl={menuAnchor}
+          open={!!menuAnchor}
+          onClose={() => setMenuAnchor(null)}
+        >
+          <MenuItem
+            onClick={() => {
+              setMenuAnchor(null);
+              void onMarkRead();
+            }}
+          >
+            Marcar todo leído
+          </MenuItem>
+        </Menu>
         {children}
       </Box>
     </Drawer>

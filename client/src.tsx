@@ -1237,29 +1237,11 @@ function App() {
       {drawer && (
         <NoticeDrawer
           onClose={() => D(false)}
-          header={
-            <>
-              <div className="notice-heading">
-                <h2>Notificaciones</h2>
-                <IconButton
-                  aria-label="Cerrar notificaciones"
-                  onClick={() => D(false)}
-                >
-                  <Close />
-                </IconButton>
-              </div>
-              <Button
-                className="neutral"
-                onClick={() =>
-                  run(async () => {
-                    await api("/notifications/read", { method: "POST" });
-                    await refresh();
-                  })
-                }
-              >
-                Marcar leídas
-              </Button>
-            </>
+          onMarkRead={() =>
+            run(async () => {
+              await api("/notifications/read", { method: "POST" });
+              await refresh();
+            })
           }
         >
           <NotificationFeed
