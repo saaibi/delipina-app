@@ -1538,7 +1538,7 @@ test("Apple: registro, reingreso, reto de un solo uso, vinculación y cuentas in
       const webCookie = challenge.headers["set-cookie"][0].split(";")[0];
       const { nonce: webNonce, state } = challenge.body;
       const body = { nonce: webNonce, state, code: "valid-apple-code" };
-      let exchanges = 0;
+      let exchanges = 0, revocations = 0, tokenNonce = webNonce;
       globalThis.fetch = (async (url, init) => {
         if (String(url) === "https://appleid.apple.com/auth/token") {
           exchanges++;
@@ -1548,9 +1548,16 @@ test("Apple: registro, reingreso, reto de un solo uso, vinculación y cuentas in
           assert.equal(params.get("code"), "valid-apple-code");
           const now = Math.floor(Date.now()/1000);
           const header = Buffer.from(JSON.stringify({alg:"RS256",kid:"apple-test"})).toString("base64url");
-          const payload = Buffer.from(JSON.stringify({iss:"https://appleid.apple.com",aud:"com.delipina.web",sub:"web-"+sub,email:"web-"+email,email_verified:true,nonce:webNonce,iat:now,exp:now+600})).toString("base64url");
+          const payload = Buffer.from(JSON.stringify({iss:"https://appleid.apple.com",aud:"com.delipina.web",sub:"web-"+sub,email:"web-"+email,email_verified:true,nonce:tokenNonce,iat:now,exp:now+600})).toString("base64url");
           const message=header+"."+payload;
-          return new Response(JSON.stringify({id_token:message+"."+sign("RSA-SHA256",Buffer.from(message),privateKey).toString("base64url")}));
+          return new Response(JSON.stringify({access_token:"apple-delete-access-test",id_token:message+"."+sign("RSA-SHA256",Buffer.from(message),privateKey).toString("base64url")}));
+        }
+        if (String(url) === "https://appleid.apple.com/auth/revoke") {
+          const params=new URLSearchParams(String(init.body));
+          assert.equal(params.get("client_id"),"com.delipina.web");
+          assert.equal(params.get("token"),"apple-delete-access-test");
+          revocations++;
+          return new Response("",{status:200});
         }
         return originalFetch(url, init);
       }) as typeof fetch;
@@ -1567,9 +1574,45 @@ test("Apple: registro, reingreso, reto de un solo uso, vinculación y cuentas in
       assert.equal(result.body.role,"client");
       assert.equal((await finish(webCookie)).status,401);
       assert.equal(exchanges,1);
+      const sessionCookie=result.headers["set-cookie"].find((x:string)=>x.startsWith("session=")).split(";")[0];
+      const deleteChallenge=await request(app).post("/api/auth/apple/challenge").set("Origin",webOrigin).set("Cookie",sessionCookie).send({platform:"web"});
+      tokenNonce=deleteChallenge.body.nonce;
+      const deleteCookie=sessionCookie+"; "+deleteChallenge.headers["set-cookie"][0].split(";")[0];
+      const deletion=await request(app).post("/api/auth/apple/delete").set("Origin",webOrigin).set("Cookie",deleteCookie).send({nonce:tokenNonce,state:deleteChallenge.body.state,code:"valid-apple-code",confirmation:"ELIMINAR"});
+      assert.equal(deletion.status,200,JSON.stringify(deletion.body));
+      assert.equal(revocations,1);
+      assert.equal((await pool.query("SELECT active FROM users WHERE id=$1",[result.body.id])).rows[0].active,false);
+      assert.equal((await pool.query("SELECT 1 FROM sessions WHERE user_id=$1",[result.body.id])).rowCount,0);
     } finally {
       process.env.APP_ORIGIN=oldOrigin;
       envNames.forEach((key,index) => { if(oldEnv[index]===undefined) delete process.env[key]; else process.env[key]=oldEnv[index]; });
     }
   } finally { globalThis.fetch=originalFetch; }
+});
+
+test("Eliminación propia exige confirmación, retira sesiones y conserva el plazo de 20 días", async () => {
+  const id=randomUUID(), token="c".repeat(64), email=randomUUID()+"@self-delete.test";
+  await pool.query("INSERT INTO users(id,email,name,role) VALUES($1,$2,'Cuenta eliminación','client')",[id,email]);
+  await pool.query("INSERT INTO sessions(token,user_id,expires_at) VALUES($1,$2,now()+interval '1 day')",[token,id]);
+  const call=(body:any,cookie=true) => {
+    let r=request(app).post("/api/auth/account/delete").set("Origin",origin);
+    if(cookie)r=r.set("Cookie","session="+token);
+    return r.send(body);
+  };
+  assert.equal((await call({confirmation:"ELIMINAR"},false)).status,401);
+  assert.equal((await call({confirmation:"no"})).status,400);
+  const deleted=await call({confirmation:"ELIMINAR"});
+  assert.equal(deleted.status,200,JSON.stringify(deleted.body));
+  const user=(await pool.query("SELECT * FROM users WHERE id=$1",[id])).rows[0];
+  assert.equal(user.active,false);
+  assert.ok(user.deleted_at);
+  assert.equal(user.purged_at,null);
+  assert.equal((await pool.query("SELECT 1 FROM sessions WHERE user_id=$1",[id])).rowCount,0);
+  assert.equal((await call({confirmation:"ELIMINAR"})).status,401);
+  // Apple-linked accounts cannot avoid identity confirmation via the generic endpoint.
+  const appleId=randomUUID(),appleToken="d".repeat(64);
+  await pool.query("INSERT INTO users(id,email,name,role,apple_sub) VALUES($1,$2,'Apple eliminación','client',$3)",[appleId,randomUUID()+"@relay.test",randomUUID()]);
+  await pool.query("INSERT INTO sessions(token,user_id,expires_at) VALUES($1,$2,now()+interval '1 day')",[appleToken,appleId]);
+  assert.equal((await request(app).post("/api/auth/account/delete").set("Origin",origin).set("Cookie","session="+appleToken).send({confirmation:"ELIMINAR"})).status,409);
+  assert.equal((await pool.query("SELECT active FROM users WHERE id=$1",[appleId])).rows[0].active,true);
 });

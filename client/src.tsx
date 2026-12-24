@@ -1046,6 +1046,12 @@ function App() {
               section={
                 view === "settings" ? "general" : view.slice("settings-".length)
               }
+              onAccountDeleted={async () => {
+                await api("/logout", { method: "POST" }).catch(() => {});
+                clearData();
+                await clearOffline();
+                U(null);
+              }}
               onShowGuide={guide.start}
               {...{ user, push, settings, users, products, branches, accounts }}
               onAction={M}

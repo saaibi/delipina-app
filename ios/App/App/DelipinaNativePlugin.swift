@@ -57,6 +57,7 @@ final class DelipinaNativePlugin: CAPPlugin, CAPBridgedPlugin, URLSessionTaskDel
     private var appleAnchor: ASPresentationAnchor?
     private var appleCall: CAPPluginCall?
     private var appleNonce: String?
+    private var appleDeleting = false
     private var appleController: ASAuthorizationController?
     private var previewFile: URL?
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
@@ -79,7 +80,7 @@ final class DelipinaNativePlugin: CAPPlugin, CAPBridgedPlugin, URLSessionTaskDel
         if response.statusCode < 400, let cookie = response.value(forHTTPHeaderField: "Set-Cookie") {
             if let session = HTTPCookie.cookies(withResponseHeaderFields: ["Set-Cookie": cookie], for: url).first(where: { $0.name == "session" }), session.value.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil { try DelipinaSession.save(session.value) }
         }
-        if path == "/logout", response.statusCode < 400 {
+        if ["/logout", "/auth/account/delete", "/auth/apple/delete"].contains(path), response.statusCode < 400 {
             DelipinaSession.clear()
             await MainActor.run {
                 GIDSignIn.sharedInstance.signOut()
@@ -106,6 +107,7 @@ final class DelipinaNativePlugin: CAPPlugin, CAPBridgedPlugin, URLSessionTaskDel
             self.appleAnchor = window
             self.signingIn = true
             self.appleCall = call
+            self.appleDeleting = call.getBool("deleteAccount") ?? false
             Task {
                 do {
                     let response = try await self.perform(path: "/auth/apple/challenge", method: "POST")
@@ -140,10 +142,12 @@ final class DelipinaNativePlugin: CAPPlugin, CAPBridgedPlugin, URLSessionTaskDel
     }
     func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization) {
         guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential, let data = credential.identityToken, let token = String(data: data, encoding: .utf8), let nonce = appleNonce, credential.state == nonce else { finishApple(error: "La respuesta de Apple no es válida."); return }
+        let deleting = appleDeleting
+        let code = credential.authorizationCode.flatMap { String(data: $0, encoding: .utf8) } ?? ""
         let name = credential.fullName.map { PersonNameComponentsFormatter().string(from: $0) } ?? ""
         Task {
             do {
-                let response = try await perform(path: "/auth/apple", method: "POST", body: ["credential": token, "nonce": nonce, "name": name])
+                let response = try await perform(path: deleting ? "/auth/apple/delete" : "/auth/apple", method: "POST", body: ["credential": token, "nonce": nonce, "name": name, "code": code, "confirmation": deleting ? "ELIMINAR" : ""])
                 guard let status = response["status"] as? Int, status < 400, let user = response["data"] as? [String: Any] else {
                     let error = (response["data"] as? [String: Any])?["error"] as? String ?? "No fue posible iniciar sesión."
                     await MainActor.run { self.finishApple(error: error) }; return

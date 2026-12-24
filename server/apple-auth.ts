@@ -86,7 +86,7 @@ export function appleWebConfig() {
     redirectURI: new URL("/auth/apple/callback", origin).href,
   };
 }
-export async function exchangeAppleWebCode(code: string) {
+export async function exchangeAppleCode(code: string, clientId: string) {
   const config = appleWebConfig();
   if (!config || typeof code !== "string" || !code || code.length > 4096)
     throw Error("Acceso web de Apple no disponible");
@@ -100,7 +100,7 @@ export async function exchangeAppleWebCode(code: string) {
       iat: now,
       exp: now + 300,
       aud: "https://appleid.apple.com",
-      sub: config.clientId,
+      sub: clientId,
     }),
   ).toString("base64url");
   const message = header + "." + payload;
@@ -114,15 +114,59 @@ export async function exchangeAppleWebCode(code: string) {
     signal: AbortSignal.timeout(10000),
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
-      client_id: config.clientId,
+      client_id: clientId,
       client_secret: message + "." + signature,
       code,
       grant_type: "authorization_code",
-      redirect_uri: config.redirectURI,
+      ...(clientId === config.clientId
+        ? { redirect_uri: config.redirectURI }
+        : {}),
     }),
   });
   if (!response.ok) throw Error("Apple no pudo validar el acceso");
   const result = (await response.json()) as { id_token?: string };
   if (!result.id_token) throw Error("Apple no devolvió una identidad");
-  return result.id_token;
+  return result as {
+    id_token: string;
+    access_token?: string;
+    refresh_token?: string;
+  };
+}
+export async function exchangeAppleWebCode(code: string) {
+  return (await exchangeAppleCode(code, appleWebConfig()?.clientId)).id_token;
+}
+export async function revokeAppleToken(token: string, clientId: string) {
+  if (!token) throw Error("Apple no devolvió un token revocable");
+  const now = Math.floor(Date.now() / 1000);
+  const h = Buffer.from(
+    JSON.stringify({ alg: "ES256", kid: process.env.APPLE_KEY_ID }),
+  ).toString("base64url");
+  const p = Buffer.from(
+    JSON.stringify({
+      iss: process.env.APPLE_TEAM_ID,
+      iat: now,
+      exp: now + 300,
+      aud: "https://appleid.apple.com",
+      sub: clientId,
+    }),
+  ).toString("base64url");
+  const data = h + "." + p;
+  const signature = sign("sha256", Buffer.from(data), {
+    key: createPrivateKey(process.env.APPLE_PRIVATE_KEY.replace(/\\n/g, "\n")),
+    dsaEncoding: "ieee-p1363",
+  }).toString("base64url");
+  const response = await fetch("https://appleid.apple.com/auth/revoke", {
+    method: "POST",
+    redirect: "error",
+    signal: AbortSignal.timeout(10000),
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: clientId,
+      client_secret: data + "." + signature,
+      token,
+      token_type_hint: "access_token",
+    }),
+  });
+  if (!response.ok)
+    throw Error("Apple no pudo revocar el acceso. Intenta nuevamente.");
 }

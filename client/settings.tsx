@@ -1,3 +1,4 @@
+import { AccountDeletion } from "./account-deletion";
 import { AppleWebButton } from "./apple-web";
 import { nativeIOS, NativeBridge } from "./native";
 import AppleIcon from "@mui/icons-material/Apple";
@@ -185,6 +186,7 @@ export function SettingsView({
   onToggleProduct,
   onRefresh,
   onShowGuide,
+  onAccountDeleted,
 }: any) {
   const admin = user.role === "admin";
   const [appleFeedback, AF] = useState("");
@@ -283,6 +285,7 @@ export function SettingsView({
             Restablecer a 100%
           </Button>
           <NotificationSettings controller={push} />
+          <AccountDeletion user={user} onDeleted={onAccountDeleted} />
           <span>
             <a href="/mapas-privacidad.html" target="_blank" rel="noreferrer">
               Privacidad de mapas

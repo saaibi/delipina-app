@@ -174,3 +174,16 @@ Pruebas en el teléfono: ingresar con Apple; si se conserva una cuenta de Google
 
 
 Confirmación final: build 5 UUID `f1862055-94cb-4044-a6c1-1c2f1bd87b10`, procesado y en estado **Testing** dentro de **Pruebas Delipiña** (1 tester). Se mantuvo la declaración de cifrado estándar y sin Francia ya autorizada. Las instrucciones de Apple Login, mapas y push se guardaron en What to Test. No se añadieron testers ni se modificaron permisos. Actualizar a 1.0 (5) desde TestFlight para las pruebas físicas.
+
+
+### 24 diciembre 2026: preparación de producción
+
+Build 6 con «Ingresa con Apple» archivado después de liberar caché regenerable de DerivedData: el disco había quedado sin espacio. Xcode confirmó subida con método App Store Connect, apto para TestFlight y distribución pública. No se eligió Internal Only.
+
+La ficha tiene descripción, palabras clave, subtítulo, categoría Business y clasificación 4+ calculada por Apple (se declaró Shared Location). Contacto de revisión guardado con autorización del titular. Se preparó disponibilidad inicial en Colombia; confirmar precio gratuito y guardado final en la consola.
+
+Para App Review se agregó eliminación propia desde Ajustes generales: confirmación explícita, desactivación inmediata, retiro de sesiones/push, pausa de frecuencias y purga/anónimo tras 20 días con el proceso existente. Las cuentas vinculadas a Apple requieren autorización nueva, verificación de identidad/nonce, canje y revocación del token antes de desactivarse. No se almacenan tokens de Apple. El último administrador necesita designar un reemplazo. Se conserva el historial operativo necesario, descrito en privacidad.
+
+Páginas /privacidad.html y /soporte.html preparadas, correo de soporte autorizado por el titular. Build 7 incorpora estos requisitos adicionales. Pasaron 97 pruebas en base temporal, incluido el flujo Apple web de revocación y retiro de sesiones; build web y parseo Swift aprobados. Falta archivar/subir build 7, completar App Privacy, assets y envío a revisión.
+
+El titular proporcionó 12 PNG y un MP4 de Device Hub. Copias de trabajo fuera de Git en work/apple-store-media-2026-12-24. Originales 1206×2622, video de 15,7767 s sin audio. Las capturas de cartera/análisis contienen cifras del negocio: no usarlas públicamente sin autorización específica; preferir login/catálogo/ajustes o capturas nuevas sin datos privados.

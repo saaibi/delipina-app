@@ -27,6 +27,7 @@ export const safeUser = (u) => ({
   role: u.role,
   email: u.email,
   avatarUrl: u.avatar_url || null,
+  appleLinked: !!u.apple_sub,
   permissions: u.permissions || [],
   clientId: customerId(u),
   canViewPortfolio: canPortfolio(u),

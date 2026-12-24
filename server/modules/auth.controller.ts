@@ -1,3 +1,4 @@
+import { requestAccountDeletion } from "../account-deletion.js";
 import {
   Controller,
   Get,
@@ -298,6 +299,27 @@ export class AuthController {
     });
     if (web) res.clearCookie("apple_web", { path: "/api/auth/apple" });
     return login(res, u);
+  }
+  @Post("auth/account/delete")
+  @HttpCode(200)
+  async deleteOwnAccount(
+    @Req() req: any,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = await requestAccountDeletion(req);
+    res.clearCookie("session");
+    return result;
+  }
+  @Post("auth/apple/delete")
+  @HttpCode(200)
+  async deleteAppleAccount(
+    @Req() req: any,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = await requestAccountDeletion(req, true);
+    res.clearCookie("session");
+    res.clearCookie("apple_web", { path: "/api/auth/apple" });
+    return result;
   }
   @Post("logout")
   @HttpCode(200)

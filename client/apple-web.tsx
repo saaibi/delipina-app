@@ -21,10 +21,12 @@ function loadApple() {
 }
 export function AppleWebButton({
   linking = false,
+  deleting = false,
   onSuccess,
   onError,
 }: {
   linking?: boolean;
+  deleting?: boolean;
   onSuccess: (user: any) => Promise<void> | void;
   onError: (error: Error) => void;
 }) {
@@ -92,15 +94,19 @@ export function AppleWebButton({
           ]
             .filter(Boolean)
             .join(" ");
-          const user = await api("/auth/apple", {
-            method: "POST",
-            body: {
-              nonce: challenge.nonce,
-              state: result.authorization.state,
-              code: result.authorization.code,
-              name,
+          const user = await api(
+            deleting ? "/auth/apple/delete" : "/auth/apple",
+            {
+              method: "POST",
+              body: {
+                nonce: challenge.nonce,
+                state: result.authorization.state,
+                code: result.authorization.code,
+                name,
+                confirmation: deleting ? "ELIMINAR" : undefined,
+              },
             },
-          });
+          );
           await onSuccess(user);
         } catch (e) {
           if (
@@ -123,9 +129,11 @@ export function AppleWebButton({
       <AppleIcon sx={{ mr: 1 }} />
       {busy
         ? "Conectando…"
-        : linking
-          ? "Vincular Apple"
-          : "Ingresa con Apple"}
+        : deleting
+          ? "Eliminar mi cuenta con Apple"
+          : linking
+            ? "Vincular Apple"
+            : "Ingresa con Apple"}
     </Button>
   );
 }
