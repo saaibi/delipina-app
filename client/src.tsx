@@ -759,7 +759,7 @@ function App() {
             }
           >
             <AppleIcon sx={{ mr: 1 }} />
-            Iniciar sesión con Apple
+            Ingresa con Apple
           </Button>
         )}
         {!config?.googleClientId && (

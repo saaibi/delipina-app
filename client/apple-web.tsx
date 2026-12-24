@@ -125,7 +125,7 @@ export function AppleWebButton({
         ? "Conectando…"
         : linking
           ? "Vincular Apple"
-          : "Iniciar sesión con Apple"}
+          : "Ingresa con Apple"}
     </Button>
   );
 }
