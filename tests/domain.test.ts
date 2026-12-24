@@ -1662,6 +1662,7 @@ test("Demo: credencial propia, aislamiento real y operaciones sintéticas", asyn
   assert.equal(orders.status,200,JSON.stringify(orders.body));
   assert.equal(orders.body.length,12);
   const settings=await call("get","/settings"); assert.equal(settings.status,200);
+  assert.equal((await call("get","/products")).body.filter(p=>p.active).length,6);
   const pending=orders.body.find(o=>o.status==='pending');
   const confirmed=await call("post", "/orders/"+pending.id+"/action", {action:"confirm"});
   assert.equal(confirmed.status,200,JSON.stringify(confirmed.body));

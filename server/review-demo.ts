@@ -160,7 +160,17 @@ async function seedReview() {
     await c.query("SELECT pg_advisory_xact_lock(hashtext($1))", [
       reviewSchema + ":seed",
     ]);
+    // Migration 010 supplies legacy starter variants. Keep a single synthetic
+    // catalog instead of showing those starters alongside the demo fixtures.
+    await c.query(`UPDATE products SET active=false WHERE id IN (
+      SELECT md5('delipina:initial:'||n.name||':'||u.unit)::uuid
+      FROM (VALUES ('Entera'),('En trozos'),('Picada'),('Rayada'),('Panela'),('Azúcar')) n(name)
+      CROSS JOIN (VALUES ('kg'),('lb'),('arroba')) u(unit))`);
+    await c.query(`UPDATE catalog_products SET active=false WHERE id IN (
+      SELECT md5('group:'||name)::uuid FROM (VALUES ('Piña'),('Panela'),('Azúcar')) n(name))`);
     if ((await c.query("SELECT 1 FROM users LIMIT 1")).rowCount) return;
+    await c.query("DELETE FROM products");
+    await c.query("DELETE FROM catalog_products");
     const ids: Record<string, string> = {};
     for (const [role, name] of [
       ["admin", "Administración demo"],
