@@ -162,3 +162,15 @@ Estado al cerrar esta etapa: build 1.0 (4), UUID `4460f7ad-35ff-40fc-adcb-c660f4
 - Variables necesarias: `APPLE_WEB_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY`. El botón web y Vincular Apple aparecen solo cuando están completas.
 - Popup oficial de Apple, estado y nonce de cinco minutos ligados al navegador mediante cookie HttpOnly; canje del código en servidor, validación de firma y audiencia web separada de iOS. Vincular exige conservar la sesión que inició el reto. No se fusionan usuarios por correo.
 - 96 pruebas pasan con base temporal, incluido acceso web, cookie/estado faltantes, repetición del reto y separación de audiencias. Ningún dato ficticio agregado a producción.
+
+
+### TestFlight 1.0 (5): Apple Login, mapas y push
+
+Apple web quedó activado en Render mediante secretos (clave `4XRV6FWJ25`), despliegue `dep-dcm8nvmq1p3s73cdfr00` live. Se comprobó el botón público y la pantalla oficial de Apple identificando Delipina Web. El acceso nativo de iPhone continúa usando AuthenticationServices.
+
+Build 5 archivado en Xcode el 23/12/2026 a las 22:10 Bogotá, con assets actuales, configuración Firebase incluida, bundle `com.delipina.app` y firma verificada. Xcode confirmó la subida a las 22:13; App Store Connect muestra Processing. No se enviaron avisos ficticios ni se alteraron cuentas de clientes.
+
+Pruebas en el teléfono: ingresar con Apple; si se conserva una cuenta de Google, vincular primero desde Ajustes generales; buscar una dirección y guardar el punto en el mapa; activar notificaciones y permitirlas; dejar la app en segundo plano y generar un evento real de prueba desde otra sesión autorizada para comprobar recepción, apertura del pedido y actualización de estado. Estas comprobaciones físicas siguen pendientes del tester.
+
+
+Confirmación final: build 5 UUID `f1862055-94cb-4044-a6c1-1c2f1bd87b10`, procesado y en estado **Testing** dentro de **Pruebas Delipiña** (1 tester). Se mantuvo la declaración de cifrado estándar y sin Francia ya autorizada. Las instrucciones de Apple Login, mapas y push se guardaron en What to Test. No se añadieron testers ni se modificaron permisos. Actualizar a 1.0 (5) desde TestFlight para las pruebas físicas.
