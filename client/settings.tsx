@@ -1,3 +1,4 @@
+import { AppleWebButton } from "./apple-web";
 import { nativeIOS, NativeBridge } from "./native";
 import AppleIcon from "@mui/icons-material/Apple";
 import { ModuleSettings } from "./module-settings";
@@ -194,6 +195,18 @@ export function SettingsView({
     <div className="settings-sections">
       {section === "general" && (
         <section className="panel">
+          <AppleWebButton
+            linking
+            onSuccess={() =>
+              AF("Cuenta de Apple vinculada. Ya puedes usarla para ingresar.")
+            }
+            onError={(e) => AF(e.message)}
+          />
+          {!nativeIOS && appleFeedback && (
+            <Typography role="status" sx={{ mb: 2 }}>
+              {appleFeedback}
+            </Typography>
+          )}
           {nativeIOS && (
             <>
               <Typography variant="h6">Acceso con Apple</Typography>

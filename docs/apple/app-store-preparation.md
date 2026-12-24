@@ -151,3 +151,14 @@ El archivo nativo 1.0 (4) se generó correctamente en Xcode. Se inició su distr
 
 
 Estado al cerrar esta etapa: build 1.0 (4), UUID `4460f7ad-35ff-40fc-adcb-c660f4f78243`, subido y procesado; estado **Testing** en el grupo interno Pruebas Delipiña. Se guardaron notas de prueba que indican que el envío push aún no está activado. Se mantuvo cifrado estándar y sin Francia, conforme a la autorización existente. El propietario autorizó revocar la clave APNs sin archivo `L65NTAG7F8`; se confirmó su revocación y se creó el reemplazo **KGN643823R**, nombre Delipina Push Production, producción y un solo tópico com.delipina.app. El reemplazo **no se ha descargado aún**. Chrome está siendo utilizado y el control automático se interrumpió; se requiere guardar la descarga única desde Chrome en `work/private` (fuera del repositorio) para cargarla posteriormente en Firebase. `FIREBASE_IOS_PUSH_READY` sigue sin habilitarse. No se tocaron las claves de Thun ni La Playita.
+
+
+### 23 diciembre 2026: APNs conectado y acceso web preparado
+
+- Clave APNs de producción `KGN643823R` cargada y verificada en Firebase para `com.delipina.app`, equipo `FJD6DR78JV`. La anterior `L65NTAG7F8` fue revocada antes de su uso.
+- Render tiene `FIREBASE_IOS_PUSH_READY=true`; despliegue `dep-dcm8jrgae00c73cgjsog` verificado live. Falta prueba física de recepción desde TestFlight 1.0 (4).
+- Servicio Apple web `com.delipina.web`, asociado al App ID principal `com.delipina.app`, con dominio `delipina-app-z9br.onrender.com` y retorno HTTPS `/auth/apple/callback`.
+- Clave exclusiva Sign in with Apple `4XRV6FWJ25` creada; pendiente descargar y guardar como secreto Render. No reutilizar APNs para el login.
+- Variables necesarias: `APPLE_WEB_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY`. El botón web y Vincular Apple aparecen solo cuando están completas.
+- Popup oficial de Apple, estado y nonce de cinco minutos ligados al navegador mediante cookie HttpOnly; canje del código en servidor, validación de firma y audiencia web separada de iOS. Vincular exige conservar la sesión que inició el reto. No se fusionan usuarios por correo.
+- 96 pruebas pasan con base temporal, incluido acceso web, cookie/estado faltantes, repetición del reto y separación de audiencias. Ningún dato ficticio agregado a producción.

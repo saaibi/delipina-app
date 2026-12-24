@@ -1,3 +1,4 @@
+import { AppleWebButton } from "./apple-web";
 import { profileNavigation } from "./ui";
 import { useGuide, GuidedTour } from "./guide";
 import {
@@ -734,6 +735,14 @@ function App() {
         ) : (
           <div id="google" />
         )}
+        <AppleWebButton
+          onSuccess={enter}
+          onError={(e) =>
+            run(async () => {
+              throw e;
+            })
+          }
+        />
         {nativeIOS && (
           <Button
             variant="contained"

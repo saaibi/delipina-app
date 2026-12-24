@@ -1521,5 +1521,55 @@ test("Apple: registro, reingreso, reto de un solo uso, vinculación y cuentas in
     assert.equal((await apple(sub,email,users.admin.cookie)).response.status,409);
     await pool.query("UPDATE users SET active=false WHERE id=$1",[first.response.body.id]);
     assert.equal((await apple(sub,email)).response.status,403);
+    const envNames = ["APPLE_WEB_CLIENT_ID", "APPLE_TEAM_ID", "APPLE_KEY_ID", "APPLE_PRIVATE_KEY"];
+    const oldEnv = envNames.map(key => process.env[key]);
+    const ec = generateKeyPairSync("ec", { namedCurve: "P-256" });
+    Object.assign(process.env, { APPLE_WEB_CLIENT_ID: "com.delipina.web", APPLE_TEAM_ID: "test-team",
+      APPLE_KEY_ID: "test-key", APPLE_PRIVATE_KEY: ec.privateKey.export({ type: "pkcs8", format: "pem" }).toString() });
+    const oldOrigin = process.env.APP_ORIGIN;
+    // This test's trusted origin is HTTPS, matching Apple's production requirement.
+    process.env.APP_ORIGIN = "https://delipina.test";
+    try {
+      const webOrigin = process.env.APP_ORIGIN;
+      const begin = () => request(app).post("/api/auth/apple/challenge").set("Origin", webOrigin).send({ platform: "web" });
+      const challenge = await begin();
+      assert.equal(challenge.status, 200);
+      assert.equal(challenge.body.clientId, "com.delipina.web");
+      const webCookie = challenge.headers["set-cookie"][0].split(";")[0];
+      const { nonce: webNonce, state } = challenge.body;
+      const body = { nonce: webNonce, state, code: "valid-apple-code" };
+      let exchanges = 0;
+      globalThis.fetch = (async (url, init) => {
+        if (String(url) === "https://appleid.apple.com/auth/token") {
+          exchanges++;
+          const params = new URLSearchParams(String(init.body));
+          assert.equal(params.get("client_id"), "com.delipina.web");
+          assert.equal(params.get("redirect_uri"), "https://delipina.test/auth/apple/callback");
+          assert.equal(params.get("code"), "valid-apple-code");
+          const now = Math.floor(Date.now()/1000);
+          const header = Buffer.from(JSON.stringify({alg:"RS256",kid:"apple-test"})).toString("base64url");
+          const payload = Buffer.from(JSON.stringify({iss:"https://appleid.apple.com",aud:"com.delipina.web",sub:"web-"+sub,email:"web-"+email,email_verified:true,nonce:webNonce,iat:now,exp:now+600})).toString("base64url");
+          const message=header+"."+payload;
+          return new Response(JSON.stringify({id_token:message+"."+sign("RSA-SHA256",Buffer.from(message),privateKey).toString("base64url")}));
+        }
+        return originalFetch(url, init);
+      }) as typeof fetch;
+      const finish = (cookie?: string, input=body) => {
+        let r=request(app).post("/api/auth/apple").set("Origin",webOrigin);
+        if(cookie) r=r.set("Cookie",cookie);
+        return r.send(input);
+      };
+      assert.equal((await finish()).status,401);
+      assert.equal((await finish(webCookie,{...body,state:"wrong"})).status,401);
+      assert.equal(exchanges,0);
+      const result=await finish(webCookie);
+      assert.equal(result.status,200,JSON.stringify(result.body));
+      assert.equal(result.body.role,"client");
+      assert.equal((await finish(webCookie)).status,401);
+      assert.equal(exchanges,1);
+    } finally {
+      process.env.APP_ORIGIN=oldOrigin;
+      envNames.forEach((key,index) => { if(oldEnv[index]===undefined) delete process.env[key]; else process.env[key]=oldEnv[index]; });
+    }
   } finally { globalThis.fetch=originalFetch; }
 });

@@ -12,7 +12,12 @@ import {
 import type { Response } from "express";
 import { pool, tx, fail } from "../db.js";
 import { randomUUID, randomBytes, createHash } from "node:crypto";
-import { verifyAppleIdentity } from "../apple-auth.js";
+import {
+  verifyAppleIdentity,
+  appleAudience,
+  appleWebConfig,
+  exchangeAppleWebCode,
+} from "../apple-auth.js";
 import { OAuth2Client } from "google-auth-library";
 import {
   production,
@@ -35,6 +40,7 @@ export class AuthController {
   @HttpCode(200)
   async getConfig(@Req() req: any, @Res({ passthrough: true }) res: Response) {
     return {
+      appleWeb: appleWebConfig(),
       googleClientId: process.env.GOOGLE_CLIENT_ID || null,
       devAuth: !production && process.env.DEV_AUTH === "true",
       vapidPublicKey: process.env.VAPID_PUBLIC_KEY || null,
@@ -136,16 +142,38 @@ export class AuthController {
   }
   @Post("auth/apple/challenge")
   @HttpCode(200)
-  async appleChallenge() {
+  async appleChallenge(
+    @Req() req: any,
+    @Res({ passthrough: true }) res: Response,
+  ) {
     const nonce = randomBytes(32).toString("hex");
     await pool.query(
       "DELETE FROM apple_login_challenges WHERE expires_at<=now()",
     );
+    const web = req.body?.platform === "web";
+    const config = web ? appleWebConfig() : null;
+    if (web && !config) fail(503, "Apple web aún no está configurado");
+    const state = web ? randomBytes(32).toString("hex") : null;
+    const binding = web ? randomBytes(32).toString("hex") : null;
     await pool.query(
-      "INSERT INTO apple_login_challenges VALUES($1,now()+interval '5 minutes')",
-      [nonce],
+      "INSERT INTO apple_login_challenges(nonce,expires_at,audience,state,binding_hash,link_user_id) VALUES($1,now()+interval '5 minutes',$2,$3,$4,$5)",
+      [
+        nonce,
+        config?.clientId || appleAudience,
+        state,
+        binding ? createHash("sha256").update(binding).digest("hex") : null,
+        web ? req.user?.id || null : null,
+      ],
     );
-    return { nonce };
+    if (binding)
+      res.cookie("apple_web", binding, {
+        httpOnly: true,
+        secure: production,
+        sameSite: "lax",
+        path: "/api/auth/apple",
+        maxAge: 300000,
+      });
+    return { nonce, ...(web ? { state, ...config } : {}) };
   }
   @Post("auth/apple")
   @HttpCode(200)
@@ -156,18 +184,35 @@ export class AuthController {
     const { nonce, credential } = req.body || {};
     if (typeof nonce !== "string" || !/^[a-f0-9]{64}$/.test(nonce))
       fail(401, "Vuelve a iniciar el acceso con Apple");
+    const challenge = (
+      await pool.query(
+        "SELECT * FROM apple_login_challenges WHERE nonce=$1 AND expires_at>now()",
+        [nonce],
+      )
+    ).rows[0];
+    if (!challenge) fail(401, "El acceso con Apple expiró; intenta nuevamente");
+    const web = !!challenge.binding_hash;
     if (
-      !(
-        await pool.query(
-          "SELECT 1 FROM apple_login_challenges WHERE nonce=$1 AND expires_at>now()",
-          [nonce],
-        )
-      ).rowCount
+      web &&
+      (req.body.state !== challenge.state ||
+        typeof req.cookies.apple_web !== "string" ||
+        createHash("sha256").update(req.cookies.apple_web).digest("hex") !==
+          challenge.binding_hash ||
+        (req.user?.id || null) !== challenge.link_user_id ||
+        challenge.audience !== appleWebConfig()?.clientId)
     )
-      fail(401, "El acceso con Apple expiró; intenta nuevamente");
+      fail(401, "Vuelve a iniciar el acceso con Apple en este navegador");
     let identity;
     try {
-      identity = await verifyAppleIdentity(credential, nonce);
+      const token = web
+        ? await exchangeAppleWebCode(req.body.code)
+        : credential;
+      identity = await verifyAppleIdentity(
+        token,
+        nonce,
+        undefined,
+        challenge.audience,
+      );
     } catch {
       fail(401, "No fue posible verificar el acceso con Apple");
     }
@@ -251,6 +296,7 @@ export class AuthController {
         fail(403, "Cliente no disponible");
       return user;
     });
+    if (web) res.clearCookie("apple_web", { path: "/api/auth/apple" });
     return login(res, u);
   }
   @Post("logout")

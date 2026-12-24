@@ -64,3 +64,15 @@ test("Apple: rejects wrong issuer, audience, nonce, expiry, unverified email and
   );
   await assert.rejects(verifyAppleIdentity("broken", nonce, certs));
 });
+
+test("Apple: web audience is explicit and never accepted as native", async () => {
+  const web = token({ aud: "com.delipina.web" });
+  await assert.rejects(verifyAppleIdentity(web, nonce, certs));
+  assert.equal(
+    (await verifyAppleIdentity(web, nonce, certs, "com.delipina.web")).sub,
+    "apple-user",
+  );
+  await assert.rejects(
+    verifyAppleIdentity(token(), nonce, certs, "com.delipina.web"),
+  );
+});
