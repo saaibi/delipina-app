@@ -39,7 +39,7 @@ Los módulos disponibles dependen del perfil y de la configuración del negocio.
 
 ## Datos que deben completarse con el titular
 
-- Cuenta de Apple verificada: Saaibi Florez. Falta configurar ese equipo en Xcode y obtener los elementos de firma necesarios.
+- Cuenta de Apple verificada: Saaibi Florez. El equipo ya está configurado en el proyecto; falta completar y validar la firma de distribución.
 - Contacto de soporte y contacto privado para revisión.
 - URL de soporte y política de privacidad general de Delipiña. Las páginas actuales de mapas no sustituyen la política completa de la aplicación.
 - Países de distribución, precio y clasificación por edad mediante el cuestionario de Apple.
@@ -47,9 +47,9 @@ Los módulos disponibles dependen del perfil y de la configuración del negocio.
 
 ## Requisitos técnicos pendientes antes de enviar
 
-1. Configurar equipo, certificados y perfiles en Xcode para `com.delipina.app`; el identificador ya está registrado en el equipo `FJD6DR78JV`.
-2. Implementar y probar el transporte autenticado de iOS al servidor publicado: hoy `client/offline.ts` utiliza el puente nativo solamente en Android. La app empaquetada de iOS no debe depender de solicitudes relativas al origen local para alcanzar la API.
-3. Configurar el cliente OAuth de iOS y el inicio de sesión nativo. El flujo web de Google actual no debe asumirse compatible con WKWebView.
+1. Equipo `FJD6DR78JV` e identificador `com.delipina.app` configurados. Hay una identidad Apple Development visible; faltan archivo firmado y validación de distribución.
+2. Transporte autenticado de iOS preparado con puente nativo al servidor publicado y sesión en Keychain. Pendiente la compilación nativa y la prueba real de sesión, pedidos y adjuntos.
+3. Cliente OAuth de iOS creado y selector nativo de Google integrado en el código, sin usar el flujo web dentro de WKWebView. Falta validar el retorno y el acceso en un iPhone firmado.
 4. Añadir una opción equivalente de acceso con las garantías de privacidad de la regla 4.8, previsiblemente Sign in with Apple. El ingreso actual permite crear clientes nuevos con una cuenta Google; no se debe asumir la excepción de cuentas empresariales existentes.
 5. Ofrecer la solicitud de eliminación de cuenta desde la app, dado que permite crear cuentas. El borrado administrativo actual no sustituye esa opción para el titular.
 6. Configurar APNs, las capacidades y el registro de dispositivos iOS antes de ofrecer push en iPhone. Firebase configurado para Android no configura APNs automáticamente.
