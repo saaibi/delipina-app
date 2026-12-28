@@ -12,6 +12,7 @@ import TableBody from "@mui/material/TableBody";
 import TableRow from "@mui/material/TableRow";
 import TableCell from "@mui/material/TableCell";
 import Pagination from "@mui/material/Pagination";
+import MenuItem from "@mui/material/MenuItem";
 import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
 import useMediaQuery from "@mui/material/useMediaQuery";
@@ -51,6 +52,7 @@ export function ManagementTable({
   const [archived, SA] = useState(false);
   const [search, S] = useState(""),
     [page, P] = useState(0);
+  const [rowsPerPage, setRowsPerPage] = useState(10);
   const tableRef = useRef<HTMLDivElement>(null);
   const wide = useMediaQuery("(min-width:600px)");
   const mobile = useMediaQuery("(max-width:700px)");
@@ -67,7 +69,7 @@ export function ManagementTable({
         .toLowerCase()
         .includes(search.toLowerCase()),
     );
-  const pageCount = Math.max(1, Math.ceil(filtered.length / 10));
+  const pageCount = Math.max(1, Math.ceil(filtered.length / rowsPerPage));
   const currentPage = Math.min(page, pageCount - 1);
   return (
     <>
@@ -160,7 +162,7 @@ export function ManagementTable({
           </TableHead>
           <TableBody>
             {filtered
-              .slice(currentPage * 10, currentPage * 10 + 10)
+              .slice(currentPage * rowsPerPage, (currentPage + 1) * rowsPerPage)
               .map((r) => (
                 <TableRow hover key={r.id}>
                   <TableCell
@@ -339,11 +341,41 @@ export function ManagementTable({
           pt: 2,
         }}
       >
-        <Typography variant="body2" color="text.secondary" aria-live="polite">
-          {filtered.length ? currentPage * 10 + 1 : 0}–
-          {Math.min((currentPage + 1) * 10, filtered.length)} de{" "}
-          {filtered.length}
-        </Typography>
+        <Box
+          sx={{
+            display: "flex",
+            alignItems: "center",
+            gap: 2,
+            flexWrap: "wrap",
+          }}
+        >
+          <Field
+            select
+            required={false}
+            fullWidth={false}
+            margin="none"
+            size="small"
+            label="Registros por página"
+            value={rowsPerPage}
+            sx={{ minWidth: 180 }}
+            onChange={(event) => {
+              setRowsPerPage(Number(event.target.value));
+              P(0);
+              tableRef.current?.scrollTo({ top: 0 });
+            }}
+          >
+            {[10, 25, 50, 100].map((value) => (
+              <MenuItem key={value} value={value}>
+                {value}
+              </MenuItem>
+            ))}
+          </Field>
+          <Typography variant="body2" color="text.secondary" aria-live="polite">
+            {filtered.length ? currentPage * rowsPerPage + 1 : 0}–
+            {Math.min((currentPage + 1) * rowsPerPage, filtered.length)} de{" "}
+            {filtered.length}
+          </Typography>
+        </Box>
         <Pagination
           count={pageCount}
           page={currentPage + 1}
