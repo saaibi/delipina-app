@@ -53,6 +53,7 @@ export function ManagementTable({
     [page, P] = useState(0);
   const tableRef = useRef<HTMLDivElement>(null);
   const wide = useMediaQuery("(min-width:600px)");
+  const mobile = useMediaQuery("(max-width:700px)");
   const clients = kind === "clients";
   const users = kind === "users" || clients;
   const filtered = rows
@@ -107,14 +108,16 @@ export function ManagementTable({
         ref={tableRef}
         className={users ? "management-table-scroll" : undefined}
         sx={{
-          maxHeight: 440,
-          ...(users && { overflowX: "hidden", overflowY: "auto" }),
+          maxHeight: users && !mobile ? "none" : 440,
+          overflowX: "auto",
+          overflowY: users && !mobile ? "hidden" : "auto",
         }}
       >
         <Table
           className={users ? "management-table" : undefined}
           size="small"
           stickyHeader
+          sx={users ? { minWidth: clients ? 1000 : 780 } : undefined}
           aria-label={
             clients
               ? "Listado de clientes"

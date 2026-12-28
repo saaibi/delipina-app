@@ -1835,18 +1835,10 @@ footer {
 }
 @media (prefers-reduced-motion: reduce) { .loading-leaf { animation:none; transform:none; opacity:1; } }
 
-/* Keep the customer and staff tables within their panel, including on mobile. */
-.management-table-scroll { width:100%; min-width:0; overscroll-behavior-y:contain; }
-.management-table { table-layout:fixed; width:100%; }
+/* Preserve table columns and let the container scroll horizontally. */
+.management-table-scroll { width:100%; min-width:0; overscroll-behavior:contain; }
+.management-table { width:100%; }
 .management-table .MuiTableCell-root { white-space:normal; overflow-wrap:anywhere; padding:10px 8px; }
 .management-table .MuiChip-root { max-width:100%; height:auto; min-height:24px; }
 .management-table .MuiChip-label { white-space:normal; padding-top:3px; padding-bottom:3px; }
 .management-table .management-table-actions { width:160px; }
-@media (max-width: 700px) {
-  .management-table, .management-table tbody { display:block; }
-  .management-table thead { position:absolute; width:1px; height:1px; margin:-1px; padding:0; overflow:hidden; clip-path:inset(50%); }
-  .management-table tbody .MuiTableRow-root { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 12px; border-bottom:1px solid #e1e7db; padding:8px 0; }
-  .management-table tbody .MuiTableCell-root { display:block; min-width:0; width:auto; border-bottom:0; padding:8px; }
-  .management-table tbody .MuiTableCell-root::before { content:attr(data-label); display:block; font-size:.75em; font-weight:600; color:#647467; margin-bottom:4px; }
-  .management-table tbody .MuiTableCell-root[data-label="Correo"], .management-table tbody .management-table-actions, .management-table tbody .management-table-empty { grid-column:1/-1; }
-}
