@@ -1,3 +1,4 @@
+import { LoadingScreen } from "./loading-screen";
 import { ReviewLogin } from "./review-login";
 import { AppleWebButton } from "./apple-web";
 import { profileNavigation } from "./ui";
@@ -671,48 +672,7 @@ function App() {
         )}
     </div>
   );
-  if (loading)
-    return (
-      <div className="splash">
-        <div className="brand">
-          <img src="/logo.png" />
-          <svg
-            className="brand-effect"
-            viewBox="0 0 800 400"
-            aria-hidden="true"
-          >
-            <defs>
-              <linearGradient id="sheen">
-                <stop stopColor="white" stopOpacity="0" />
-                <stop offset=".5" stopColor="white" stopOpacity=".32" />
-                <stop offset="1" stopColor="white" stopOpacity="0" />
-              </linearGradient>
-              <clipPath id="pine-region">
-                <path d="M75 0H325V100L270 108V390H75Z" />
-              </clipPath>
-              <mask id="pine-alpha" style={{ maskType: "alpha" }}>
-                <image href="/logo.png" width="800" height="400" />
-              </mask>
-            </defs>
-            <g clipPath="url(#pine-region)" mask="url(#pine-alpha)">
-              <rect
-                className="brand-sheen"
-                x="-95"
-                y="0"
-                width="75"
-                height="400"
-                fill="url(#sheen)"
-              />
-            </g>
-          </svg>
-        </div>
-        <div className="dots">
-          {[1, 2, 3, 4].map((i) => (
-            <b key={i} />
-          ))}
-        </div>
-      </div>
-    );
+  if (loading) return <LoadingScreen />;
   if (!user)
     return (
       <main className="login">

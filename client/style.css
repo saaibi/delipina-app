@@ -561,7 +561,7 @@ footer {
 }
 .brand {
   position: relative;
-  width: 330px;
+  width: min(330px, calc(100vw - 48px));
 }
 .brand img {
   width: 100%;
@@ -1770,3 +1770,67 @@ footer {
 .inventory-actions { margin-bottom: 20px; }
 .inventory-filters { display: flex; gap: 16px; flex-wrap: wrap; }
 .inventory-yield-row { border: 1px solid #e1e7db; border-radius: 10px; padding: 12px; margin: 12px 0; }
+
+.loading-logo { display:block; width:100%; height:auto; overflow:visible; }
+.loading-leaf { transform-origin:445px 433px; animation-duration:8s; animation-timing-function:cubic-bezier(.22,.61,.36,1); animation-iteration-count:infinite; }
+.loading-leaf-0 { animation-name:loading-leaf-0; }
+@keyframes loading-leaf-0 {
+  0%, 7.0% { transform:translate(0,0) rotate(0); opacity:1; }
+  11.5%, 84% { transform:translate(var(--leaf-x),var(--leaf-y)) rotate(var(--leaf-turn)); opacity:0; }
+  95%, 100% { transform:translate(0,0) rotate(0); opacity:1; }
+}
+.loading-leaf-1 { animation-name:loading-leaf-1; }
+@keyframes loading-leaf-1 {
+  0%, 13.5% { transform:translate(0,0) rotate(0); opacity:1; }
+  18.0%, 84% { transform:translate(var(--leaf-x),var(--leaf-y)) rotate(var(--leaf-turn)); opacity:0; }
+  95%, 100% { transform:translate(0,0) rotate(0); opacity:1; }
+}
+.loading-leaf-2 { animation-name:loading-leaf-2; }
+@keyframes loading-leaf-2 {
+  0%, 20.0% { transform:translate(0,0) rotate(0); opacity:1; }
+  24.5%, 84% { transform:translate(var(--leaf-x),var(--leaf-y)) rotate(var(--leaf-turn)); opacity:0; }
+  95%, 100% { transform:translate(0,0) rotate(0); opacity:1; }
+}
+.loading-leaf-3 { animation-name:loading-leaf-3; }
+@keyframes loading-leaf-3 {
+  0%, 26.5% { transform:translate(0,0) rotate(0); opacity:1; }
+  31.0%, 84% { transform:translate(var(--leaf-x),var(--leaf-y)) rotate(var(--leaf-turn)); opacity:0; }
+  95%, 100% { transform:translate(0,0) rotate(0); opacity:1; }
+}
+.loading-leaf-4 { animation-name:loading-leaf-4; }
+@keyframes loading-leaf-4 {
+  0%, 33.0% { transform:translate(0,0) rotate(0); opacity:1; }
+  37.5%, 84% { transform:translate(var(--leaf-x),var(--leaf-y)) rotate(var(--leaf-turn)); opacity:0; }
+  95%, 100% { transform:translate(0,0) rotate(0); opacity:1; }
+}
+.loading-leaf-5 { animation-name:loading-leaf-5; }
+@keyframes loading-leaf-5 {
+  0%, 39.5% { transform:translate(0,0) rotate(0); opacity:1; }
+  44.0%, 84% { transform:translate(var(--leaf-x),var(--leaf-y)) rotate(var(--leaf-turn)); opacity:0; }
+  95%, 100% { transform:translate(0,0) rotate(0); opacity:1; }
+}
+.loading-leaf-6 { animation-name:loading-leaf-6; }
+@keyframes loading-leaf-6 {
+  0%, 46.0% { transform:translate(0,0) rotate(0); opacity:1; }
+  50.5%, 84% { transform:translate(var(--leaf-x),var(--leaf-y)) rotate(var(--leaf-turn)); opacity:0; }
+  95%, 100% { transform:translate(0,0) rotate(0); opacity:1; }
+}
+.loading-leaf-7 { animation-name:loading-leaf-7; }
+@keyframes loading-leaf-7 {
+  0%, 52.5% { transform:translate(0,0) rotate(0); opacity:1; }
+  57.0%, 84% { transform:translate(var(--leaf-x),var(--leaf-y)) rotate(var(--leaf-turn)); opacity:0; }
+  95%, 100% { transform:translate(0,0) rotate(0); opacity:1; }
+}
+.loading-leaf-8 { animation-name:loading-leaf-8; }
+@keyframes loading-leaf-8 {
+  0%, 59.0% { transform:translate(0,0) rotate(0); opacity:1; }
+  63.5%, 84% { transform:translate(var(--leaf-x),var(--leaf-y)) rotate(var(--leaf-turn)); opacity:0; }
+  95%, 100% { transform:translate(0,0) rotate(0); opacity:1; }
+}
+.loading-leaf-9 { animation-name:loading-leaf-9; }
+@keyframes loading-leaf-9 {
+  0%, 65.5% { transform:translate(0,0) rotate(0); opacity:1; }
+  70.0%, 84% { transform:translate(var(--leaf-x),var(--leaf-y)) rotate(var(--leaf-turn)); opacity:0; }
+  95%, 100% { transform:translate(0,0) rotate(0); opacity:1; }
+}
+@media (prefers-reduced-motion: reduce) { .loading-leaf { animation:none; transform:none; opacity:1; } }
