@@ -1433,6 +1433,7 @@ function App() {
                 defaultValue={modal.user.email}
               />
               <RoleFields
+                allRoles
                 role={modal.user.role}
                 permissions={modal.user.permissions || ["orders", "plant"]}
                 client={modal.user.role === "client"}

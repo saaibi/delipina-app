@@ -7,6 +7,7 @@ export function RoleFields({
   role = "custom",
   permissions = ["orders", "plant"],
   client = false,
+  allRoles = false,
 }: any) {
   const [value, V] = useState(
     client ? "client" : role === "plant_admin" ? "custom" : role,
@@ -20,9 +21,10 @@ export function RoleFields({
         onChange={(e) => V(e.target.value)}
       >
         {Object.entries(
-          client
+          client && !allRoles
             ? { client: "Cliente" }
             : {
+                ...(allRoles ? { client: "Cliente" } : {}),
                 admin: "Administrador",
                 courier: "Mensajero",
                 preparation: "Planta",
