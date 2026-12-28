@@ -1726,3 +1726,50 @@ test("Demo: credencial propia, aislamiento real y operaciones sintéticas", asyn
   delete process.env.REVIEW_DEMO_ENABLED;
   delete process.env.REVIEW_DEMO_PASSWORD_SHA256;
 });
+
+test('Ordenamiento server-side: todas las columnas, páginas estables, filtros y rechazo de campos arbitrarios', async()=>{
+  const admin=randomUUID(),client=randomUUID(),token=randomUUID();
+  await pool.query("INSERT INTO users(id,email,name,role) VALUES($1,$2,'Ordenamiento admin','admin'),($3,$4,'Ordenamiento cliente','client')",[admin,admin+'@sort.test',client,client+'@sort.test']);
+  await pool.query("INSERT INTO sessions(token,user_id,expires_at) VALUES($1,$2,now()+interval '1 day')",[token,admin]);
+  const get=(path:string)=>request(app).get('/api'+path).set('Cookie','session='+token);
+  const orderIds=[];
+  for(const amount of [9000,2000,2000,10000,500]) {
+    const id=randomUUID();orderIds.push(id);
+    await pool.query("INSERT INTO orders(id,client_id,window_start,window_end,total,created_at) VALUES($1,$2,'2030-01-01T12:00:00Z','2030-01-01T13:00:00Z',$3,'2026-01-01T12:00:00Z')",[id,client,amount]);
+    await pool.query("INSERT INTO payments(id,client_id,receiver_id,method,amount,verified) VALUES($1,$2,$3,'nequi',$4,false)",[randomUUID(),client,admin,amount]);
+  }
+  const originalModules=(await get('/settings')).body.enabledModules;
+  assert.equal((await request(app).put('/api/settings/modules').set('Origin',origin).set('Cookie','session='+token).send({enabledModules:{inventory:true}})).status,200);
+  const tables=[
+    {path:`/credit-accounts/${client}/orders`,keys:['id','window_start','status','total','balance','created_at'],filter:''},
+    {path:'/payments',keys:['client_name','created_at','amount','method','status'],filter:`&clientId=${client}&pending=true`},
+    {path:'/audit',keys:['created_at','actor_name','action','entity','status'],filter:''},
+    {path:'/business-days',keys:['day','intake','closed_at','pending_settlements','order_count'],filter:''},
+    {path:'/inventory/movements',keys:['occurred_on','kind','supplier','product_name','quantity','total_cost','balance_after','notes','actor'],filter:''},
+  ];
+  for(const table of tables) {
+    for(const key of table.keys) {
+      for(const direction of ['asc','desc']) {
+        const query=`${table.path}?page=0&pageSize=100&sortBy=${key}&sortDirection=${direction}${table.filter}`;
+        const response=await get(query);
+        assert.equal(response.status,200,query+': '+JSON.stringify(response.body));
+        const first=await get(query.replace('pageSize=100','pageSize=2'));
+        const second=await get(query.replace('page=0&pageSize=100','page=1&pageSize=2'));
+        assert.deepEqual([...first.body.rows,...second.body.rows].map(r=>r.id??r.day),response.body.rows.slice(0,4).map(r=>r.id??r.day),query);
+        assert.equal(first.body.total,response.body.total);
+        assert.equal(second.body.total,response.body.total);
+      }
+    }
+    assert.equal((await get(`${table.path}?page=0&sortBy=not_a_column`)).status,400);
+    assert.equal((await get(`${table.path}?page=0&sortDirection=invalid`)).status,400);
+  }
+  const ordered=await get(`/credit-accounts/${client}/orders?page=0&pageSize=100&sortBy=total&sortDirection=asc`);
+  assert.deepEqual(ordered.body.rows.map(r=>Number(r.total)),[500,2000,2000,9000,10000]);
+  const payments=await get(`/payments?page=0&pageSize=100&clientId=${client}&pending=true&sortBy=amount&sortDirection=desc`);
+  assert.deepEqual(payments.body.rows.map(r=>Number(r.amount)),[10000,9000,2000,2000,500]);
+  assert.ok(payments.body.rows.every(r=>r.client_id===client&&!r.verified));
+  const clientToken=randomUUID();await pool.query("INSERT INTO sessions(token,user_id,expires_at) VALUES($1,$2,now()+interval '1 day')",[clientToken,client]);
+  assert.equal((await request(app).get(`/api/credit-accounts/${users.client.id}/orders?page=0&sortBy=total`).set('Cookie','session='+clientToken)).status,404);
+  assert.equal((await request(app).get('/api/audit?page=0&sortBy=action').set('Cookie','session='+clientToken)).status,403);
+  assert.equal((await request(app).put('/api/settings/modules').set('Origin',origin).set('Cookie','session='+token).send({enabledModules:originalModules})).status,200);
+});

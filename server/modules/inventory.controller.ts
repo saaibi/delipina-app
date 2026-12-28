@@ -1,3 +1,4 @@
+import { tableOrder } from "../table-sort.js";
 import { removeLotStock, consumeOrderInventory } from "../inventory.js";
 import { Controller, Get, Post, Put, Req, HttpCode } from "@nestjs/common";
 import { randomUUID, createHash } from "node:crypto";
@@ -103,9 +104,26 @@ export class InventoryController {
       fail(400, "Tipo inválido");
     const where =
       "($1::uuid IS NULL OR m.supplier_id=$1) AND ($2::text IS NULL OR m.kind=$2) AND ($5::text IS NULL OR m.unit='product:'||$5 OR m.unit='catalog:'||$5 OR st.catalog_product_id::text=$5)";
+    const order = tableOrder(
+      req.query,
+      {
+        occurred_on: "m.occurred_on",
+        kind: "CASE m.kind WHEN 'purchase' THEN 'Compra' WHEN 'consumption' THEN 'Salida manual' WHEN 'waste' THEN 'Merma' WHEN 'adjustment' THEN 'Ajuste por conteo' WHEN 'order' THEN 'Pedido aceptado' ELSE 'Reposición por cancelación' END",
+        supplier: "s.name",
+        product_name: "COALESCE(cg.name,COALESCE(g.name||' · ','')||p.name)",
+        quantity: "m.quantity",
+        total_cost: "m.total_cost",
+        balance_after: "m.balance_after",
+        notes: "m.notes",
+        actor: "a.name",
+      },
+      "occurred_on",
+      "desc",
+      "m.created_at DESC,m.id ASC",
+    );
     const rows = (
       await pool.query(
-        `SELECT m.*,s.name supplier,a.name actor,st.measurement_unit,COALESCE(cg.name,COALESCE(g.name||' · ','')||p.name) product_name FROM inventory_movements m JOIN inventory_stock st ON st.unit=m.unit LEFT JOIN catalog_products cg ON cg.id=st.catalog_product_id LEFT JOIN products p ON p.id=st.product_id LEFT JOIN catalog_products g ON g.id=p.catalog_product_id LEFT JOIN inventory_suppliers s ON s.id=m.supplier_id JOIN users a ON a.id=m.actor_id WHERE ${where} ORDER BY m.occurred_on DESC,m.created_at DESC,m.id LIMIT $3 OFFSET $4`,
+        `SELECT m.*,s.name supplier,a.name actor,st.measurement_unit,COALESCE(cg.name,COALESCE(g.name||' · ','')||p.name) product_name FROM inventory_movements m JOIN inventory_stock st ON st.unit=m.unit LEFT JOIN catalog_products cg ON cg.id=st.catalog_product_id LEFT JOIN products p ON p.id=st.product_id LEFT JOIN catalog_products g ON g.id=p.catalog_product_id LEFT JOIN inventory_suppliers s ON s.id=m.supplier_id JOIN users a ON a.id=m.actor_id WHERE ${where} ORDER BY ${order} LIMIT $3 OFFSET $4`,
         [supplier, kind, size, page * size, product],
       )
     ).rows;

@@ -1,3 +1,4 @@
+import { useTableSort, SortHeader } from "./table-sort";
 import React, { useEffect, useRef, useState } from "react";
 import Tabs from "@mui/material/Tabs";
 import Tab from "@mui/material/Tab";
@@ -79,6 +80,10 @@ export function InventoryView({ money }: any) {
     [kind, K] = useState(""),
     [historyProduct, HP] = useState(""),
     [history, H] = useState({ rows: [], total: 0 });
+  const { sort, changeSort } = useTableSort(() => P(0), {
+    sortBy: "occurred_on",
+    sortDirection: "desc",
+  });
   const load = async () => {
     try {
       D(await cached("/inventory"));
@@ -96,10 +101,14 @@ export function InventoryView({ money }: any) {
   useEffect(() => {
     let live = true;
     cached(
-      `/inventory/movements?page=${page}&pageSize=${size}&supplierId=${supplier}&kind=${kind}&productId=${historyProduct}`,
+      `/inventory/movements?page=${page}&pageSize=${size}&sortBy=${sort.sortBy}&sortDirection=${sort.sortDirection}&supplierId=${supplier}&kind=${kind}&productId=${historyProduct}`,
     )
       .then((r) => {
-        if (live) H(r);
+        if (live) {
+          H(r);
+          if (page > Math.max(0, Math.ceil(r.total / size) - 1))
+            P(Math.max(0, Math.ceil(r.total / size) - 1));
+        }
       })
       .catch((e) => {
         if (live) E(e.message);
@@ -107,7 +116,7 @@ export function InventoryView({ money }: any) {
     return () => {
       live = false;
     };
-  }, [page, size, supplier, kind, historyProduct, revision]);
+  }, [page, size, supplier, kind, historyProduct, revision, sort]);
   const done = async () => {
     M(null);
     MSG("Inventario actualizado");
@@ -281,7 +290,9 @@ export function InventoryView({ money }: any) {
                     <TableCell>
                       <Chip size="small" label={maturities[l.maturity]} />
                     </TableCell>
-                    <TableCell>{qty(l.remaining_kg)} kg</TableCell>
+                    <TableCell data-sort-value={Number(l.remaining_kg)}>
+                      {qty(l.remaining_kg)} kg
+                    </TableCell>
                     <TableCell>
                       <Button
                         className="neutral"
@@ -348,10 +359,20 @@ export function InventoryView({ money }: any) {
                         {r.product_name || r.name} · {r.presentation}
                       </TableCell>
                       <TableCell>{maturities[r.maturity]}</TableCell>
-                      <TableCell>
+                      <TableCell
+                        data-sort-value={lossOf(
+                          r.raw_kg,
+                          r.output_quantity,
+                          r.unit,
+                        )}
+                      >
                         {qty(lossOf(r.raw_kg, r.output_quantity, r.unit))} kg
                       </TableCell>
-                      <TableCell>
+                      <TableCell
+                        data-sort-value={
+                          1 - lossOf(r.raw_kg, r.output_quantity, r.unit)
+                        }
+                      >
                         {qty(1 - lossOf(r.raw_kg, r.output_quantity, r.unit))}{" "}
                         kg por kg recibido
                       </TableCell>
@@ -427,8 +448,8 @@ export function InventoryView({ money }: any) {
           <TableContainer>
             <Table size="small">
               <TableHead>
-                <TableRow>
-                  {[
+                <SortHeader
+                  labels={[
                     "Fecha",
                     "Tipo",
                     "Proveedor",
@@ -438,10 +459,21 @@ export function InventoryView({ money }: any) {
                     "Saldo",
                     "Observaciones",
                     "Registrado por",
-                  ].map((t) => (
-                    <TableCell key={t}>{t}</TableCell>
-                  ))}
-                </TableRow>
+                  ]}
+                  keys={[
+                    "occurred_on",
+                    "kind",
+                    "supplier",
+                    "product_name",
+                    "quantity",
+                    "total_cost",
+                    "balance_after",
+                    "notes",
+                    "actor",
+                  ]}
+                  sort={sort}
+                  changeSort={changeSort}
+                />
               </TableHead>
               <TableBody>
                 {history.rows.map((m) => (

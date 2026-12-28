@@ -1,3 +1,4 @@
+import { tableOrder } from "../table-sort.js";
 import { createDemoData } from "../demo-data.js";
 import {
   Controller,
@@ -46,9 +47,22 @@ export class OperationsController {
       q = "%" + String(req.query.q || "").slice(0, 200) + "%";
     const where =
       "WHERE (a.action ILIKE $1 OR COALESCE(u.name,'Sistema') ILIKE $1 OR a.order_id::text ILIKE $1)";
+    const order = tableOrder(
+      req.query,
+      {
+        created_at: "a.created_at",
+        actor_name: "COALESCE(u.name,'Sistema')",
+        action: "a.action",
+        entity: "COALESCE(a.order_id::text,a.entity_id::text,a.entity_type)",
+        status: "a.next_status",
+      },
+      "created_at",
+      "desc",
+      "a.id DESC",
+    );
     const [rows, count] = await Promise.all([
       pool.query(
-        `SELECT a.*,u.name AS actor_name FROM audit a LEFT JOIN users u ON u.id=a.actor_id ${where} ORDER BY a.created_at DESC,a.id DESC LIMIT $2 OFFSET $3`,
+        `SELECT a.*,u.name AS actor_name FROM audit a LEFT JOIN users u ON u.id=a.actor_id ${where} ORDER BY ${order} LIMIT $2 OFFSET $3`,
         [q, size, p * size],
       ),
       pool.query(

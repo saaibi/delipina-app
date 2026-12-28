@@ -1,3 +1,4 @@
+import { tableOrder } from "../table-sort.js";
 import { Controller, Get, Req, HttpCode } from "@nestjs/common";
 import { auth } from "../domain.js";
 import { pool, fail } from "../db.js";
@@ -70,9 +71,24 @@ export class CreditsController {
     const params = [req.params.id, u.role, u.id];
     const where =
       "o.client_id=$1 AND ($2<>'courier' OR o.courier_id=$3 OR o.delivered_by=$3)";
+    const order = tableOrder(
+      req.query,
+      {
+        id: "o.id",
+        window_start: "o.window_start",
+        status:
+          "CASE o.status WHEN 'pending' THEN 'Por confirmar' WHEN 'confirmed' THEN 'Confirmado' WHEN 'preparing' THEN 'En preparación' WHEN 'ready' THEN 'Listo para despacho' WHEN 'enroute' THEN 'En camino' WHEN 'delivered' THEN 'Entregado' WHEN 'cancelled' THEN 'Cancelado' WHEN 'rejected' THEN 'Rechazado' ELSE o.status END",
+        total: "o.total",
+        balance: "COALESCE(i.balance,0)",
+        created_at: "o.created_at",
+      },
+      "created_at",
+      "desc",
+      "o.id ASC",
+    );
     const rows = (
       await pool.query(
-        `SELECT i.id AS invoice_id,i.number,COALESCE(i.balance,0) AS balance,o.id,o.total,o.status,o.created_at,o.window_start,o.window_end,(SELECT json_agg(json_build_object('name',name,'quantity',quantity)) FROM items WHERE order_id=o.id) AS items FROM orders o LEFT JOIN invoices i ON o.id=i.order_id WHERE ${where} ORDER BY o.created_at DESC,o.id${paged ? " LIMIT $4 OFFSET $5" : ""}`,
+        `SELECT i.id AS invoice_id,i.number,COALESCE(i.balance,0) AS balance,o.id,o.total,o.status,o.created_at,o.window_start,o.window_end,(SELECT json_agg(json_build_object('name',name,'quantity',quantity)) FROM items WHERE order_id=o.id) AS items FROM orders o LEFT JOIN invoices i ON o.id=i.order_id WHERE ${where} ORDER BY ${order}${paged ? " LIMIT $4 OFFSET $5" : ""}`,
         paged ? [...params, pageSize, page * pageSize] : params,
       )
     ).rows;

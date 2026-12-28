@@ -207,7 +207,20 @@ export function ClientPriceCatalog({
                             ).map(([unit, unitLabel]) => {
                               const p = variants.find((p) => p.unit === unit);
                               return (
-                                <TableCell key={unit} sx={{ minWidth: 165 }}>
+                                <TableCell
+                                  key={unit}
+                                  data-sort-value={
+                                    p
+                                      ? Number(
+                                          values[p.id] === "" ||
+                                            values[p.id] === undefined
+                                            ? Number(p.base_price) / 100
+                                            : values[p.id],
+                                        )
+                                      : ""
+                                  }
+                                  sx={{ minWidth: 165 }}
+                                >
                                   {p ? (
                                     <>
                                       <Field

@@ -1,3 +1,4 @@
+import { useTableSort, sortRows, SortLabel } from "./table-sort";
 import Payments from "@mui/icons-material/Payments";
 import LocationOn from "@mui/icons-material/LocationOn";
 import People from "@mui/icons-material/People";
@@ -55,17 +56,41 @@ export function ManagementTable({
   const mobile = useMediaQuery("(max-width:700px)");
   const clients = kind === "clients";
   const users = kind === "users" || clients;
-  const filtered = rows
-    .filter((r) => !users || archived || !r.deleted_at)
-    .filter((r) =>
-      (users
-        ? [r.name, r.email, roles[r.role]]
-        : [r.name, r.presentation, r.unit]
-      )
-        .join(" ")
-        .toLowerCase()
-        .includes(search.toLowerCase()),
-    );
+  const { sort, changeSort } = useTableSort(() => P(0), {
+    sortBy: "name",
+    sortDirection: "asc",
+  });
+  const columnKeys = users
+    ? clients
+      ? ["name", "email", "credit_limit", "credit_used", "balance", "state"]
+      : ["name", "email", "role", "state"]
+    : ["name", "presentation", "unit", "price", "state"];
+  const filtered = sortRows(
+    rows
+      .filter((r) => !users || archived || !r.deleted_at)
+      .filter((r) =>
+        (users
+          ? [r.name, r.email, roles[r.role]]
+          : [r.name, r.presentation, r.unit]
+        )
+          .join(" ")
+          .toLowerCase()
+          .includes(search.toLowerCase()),
+      ),
+    sort,
+    (r: any, key) =>
+      key === "role"
+        ? roles[r.role]
+        : key === "state"
+          ? r.deleted_at
+            ? "Eliminado"
+            : r.active
+              ? "Activo"
+              : "Deshabilitado"
+          : ["credit_limit", "credit_used", "balance", "price"].includes(key)
+            ? Number(r[key] || 0)
+            : r[key],
+  );
   const pageCount = Math.max(1, Math.ceil(filtered.length / rowsPerPage));
   const currentPage = Math.min(page, pageCount - 1);
   return (
@@ -147,12 +172,24 @@ export function ManagementTable({
                     "Estado",
                     "Acciones",
                   ]
-              ).map((c) => (
+              ).map((c, i) => (
                 <TableCell
                   key={c}
+                  sortDirection={
+                    sort.sortBy === columnKeys[i] ? sort.sortDirection : false
+                  }
                   sx={{ fontWeight: 700, whiteSpace: "nowrap" }}
                 >
-                  {c}
+                  {columnKeys[i] ? (
+                    <SortLabel
+                      label={c}
+                      active={sort.sortBy === columnKeys[i]}
+                      direction={sort.sortDirection}
+                      onClick={() => changeSort(columnKeys[i])}
+                    />
+                  ) : (
+                    c
+                  )}
                 </TableCell>
               ))}
             </TableRow>

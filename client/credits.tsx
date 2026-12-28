@@ -1,3 +1,4 @@
+import { useTableSort, SortHeader } from "./table-sort";
 import { PhotoInput } from "./photo-input";
 import { Chart } from "./analytics";
 import { customer } from "./access";
@@ -160,17 +161,25 @@ export function CreditDetails({
     [page, PAGE] = useState(0),
     [size, SIZE] = useState(10),
     [error, E] = useState("");
+  const { sort, changeSort } = useTableSort(() => PAGE(0), {
+    sortBy: "created_at",
+    sortDirection: "desc",
+  });
   useEffect(() => {
     PAGE(0);
   }, [client.id]);
   useEffect(() => {
     let live = true;
     E("");
-    cached(`/credit-accounts/${client.id}/orders?page=${page}&pageSize=${size}`)
+    cached(
+      `/credit-accounts/${client.id}/orders?page=${page}&pageSize=${size}&sortBy=${sort.sortBy}&sortDirection=${sort.sortDirection}`,
+    )
       .then((data) => {
         if (live) {
           O(data.rows);
           T(data.total);
+          if (page > Math.max(0, Math.ceil(data.total / size) - 1))
+            PAGE(Math.max(0, Math.ceil(data.total / size) - 1));
         }
       })
       .catch((e) => {
@@ -179,7 +188,7 @@ export function CreditDetails({
     return () => {
       live = false;
     };
-  }, [client.id, page, size, revision]);
+  }, [client.id, page, size, revision, sort]);
   return (
     <>
       {error && <Alert severity="error">{error}</Alert>}
@@ -200,18 +209,19 @@ export function CreditDetails({
       <TableContainer>
         <Table size="small">
           <TableHead>
-            <TableRow>
-              {[
+            <SortHeader
+              labels={[
                 "Pedido",
                 "Fecha de entrega",
                 "Detalle",
                 "Estado",
                 "Valor",
                 "Saldo",
-              ].map((t) => (
-                <TableCell key={t}>{t}</TableCell>
-              ))}
-            </TableRow>
+              ]}
+              keys={["id", "window_start", null, "status", "total", "balance"]}
+              sort={sort}
+              changeSort={changeSort}
+            />
           </TableHead>
           <TableBody>
             {orders.map((o) => (
@@ -564,6 +574,10 @@ export function PaymentHistory({
     [busy, B] = useState(false),
     [reject, REJ] = useState<any>(null),
     [reason, WHY] = useState("");
+  const { sort, changeSort } = useTableSort(() => P(0), {
+    sortBy: "created_at",
+    sortDirection: "desc",
+  });
   useEffect(() => {
     const load = () => V((n) => n + 1);
     window.addEventListener("delipina:refresh", load);
@@ -572,7 +586,7 @@ export function PaymentHistory({
   useEffect(() => {
     let live = true;
     cached(
-      `/payments?page=${page}&pageSize=${size}${client ? `&clientId=${client.id}` : ""}${pendingOnly ? "&pending=true" : ""}`,
+      `/payments?page=${page}&pageSize=${size}&sortBy=${sort.sortBy}&sortDirection=${sort.sortDirection}${client ? `&clientId=${client.id}` : ""}${pendingOnly ? "&pending=true" : ""}`,
     )
       .then((data) => {
         if (live) {
@@ -589,7 +603,7 @@ export function PaymentHistory({
     return () => {
       live = false;
     };
-  }, [client?.id, page, size, pendingOnly, revision]);
+  }, [client?.id, page, size, pendingOnly, revision, sort]);
   const review = async (p: any, rejected = false) => {
     B(true);
     E("");
@@ -617,8 +631,8 @@ export function PaymentHistory({
       <TableContainer>
         <Table size="small">
           <TableHead>
-            <TableRow>
-              {[
+            <SortHeader
+              labels={[
                 ...(!client ? ["Cliente"] : []),
                 "Fecha",
                 "Valor",
@@ -626,10 +640,17 @@ export function PaymentHistory({
                 "Estado",
                 "Soporte",
                 ...(onVerify ? ["Acciones"] : []),
-              ].map((t) => (
-                <TableCell key={t}>{t}</TableCell>
-              ))}
-            </TableRow>
+              ]}
+              keys={[
+                ...(!client ? ["client_name"] : []),
+                "created_at",
+                "amount",
+                "method",
+                "status",
+              ]}
+              sort={sort}
+              changeSort={changeSort}
+            />
           </TableHead>
           <TableBody>
             {rows.map((p) => (

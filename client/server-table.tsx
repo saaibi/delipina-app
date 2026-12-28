@@ -1,3 +1,4 @@
+import { useTableSort, SortHeader } from "./table-sort";
 import React, { useEffect, useState } from "react";
 import Table from "@mui/material/Table";
 import TableHead from "@mui/material/TableHead";
@@ -12,7 +13,10 @@ import IconButton from "@mui/material/IconButton";
 import { Button, Modal } from "./ui";
 import { Field } from "./ui";
 import { api } from "./offline";
-export function ServerTable({ kind, canDelete = false }: any) {
+export function ServerTable(props: any) {
+  return <ServerTableContent key={props.kind} {...props} />;
+}
+function ServerTableContent({ kind, canDelete = false }: any) {
   const [page, P] = useState(0),
     [size, S] = useState(kind === "audit" ? 50 : 10),
     [q, Q] = useState(""),
@@ -21,6 +25,10 @@ export function ServerTable({ kind, canDelete = false }: any) {
     [deleting, D] = useState<any>(null),
     [busy, B] = useState(false),
     [revision, V] = useState(0);
+  const { sort, changeSort } = useTableSort(() => P(0), {
+    sortBy: kind === "audit" ? "created_at" : "day",
+    sortDirection: "desc",
+  });
   useEffect(() => {
     P(0);
     S(kind === "audit" ? 50 : 10);
@@ -36,11 +44,14 @@ export function ServerTable({ kind, canDelete = false }: any) {
             page: String(page),
             pageSize: String(size),
             q,
+            ...sort,
           }),
       )
         .then((r) => {
           if (live) {
             R(r);
+            if (page > Math.max(0, Math.ceil(r.total / size) - 1))
+              P(Math.max(0, Math.ceil(r.total / size) - 1));
             E("");
           }
         })
@@ -53,7 +64,7 @@ export function ServerTable({ kind, canDelete = false }: any) {
       live = false;
       window.removeEventListener("delipina:refresh", load);
     };
-  }, [page, size, q, kind, revision]);
+  }, [page, size, q, kind, revision, sort]);
   const audit = kind === "audit";
   return (
     <section className="panel">
@@ -73,8 +84,8 @@ export function ServerTable({ kind, canDelete = false }: any) {
       <TableContainer>
         <Table size="small">
           <TableHead>
-            <TableRow>
-              {(audit
+            <SortHeader
+              labels={(audit
                 ? ["Fecha", "Usuario", "Acción", "Entidad / pedido", "Estado"]
                 : [
                     "Día",
@@ -83,12 +94,21 @@ export function ServerTable({ kind, canDelete = false }: any) {
                     "Cuadres pendientes",
                     "Pedidos",
                   ]
-              )
-                .concat(!audit && canDelete ? ["Acciones"] : [])
-                .map((v) => (
-                  <TableCell key={v}>{v}</TableCell>
-                ))}
-            </TableRow>
+              ).concat(!audit && canDelete ? ["Acciones"] : [])}
+              keys={
+                audit
+                  ? ["created_at", "actor_name", "action", "entity", "status"]
+                  : [
+                      "day",
+                      "intake",
+                      "closed_at",
+                      "pending_settlements",
+                      "order_count",
+                    ]
+              }
+              sort={sort}
+              changeSort={changeSort}
+            />
           </TableHead>
           <TableBody>
             {result.rows.map((r) => (

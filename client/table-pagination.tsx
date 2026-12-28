@@ -7,6 +7,8 @@ import TableBody from "@mui/material/TableBody";
 import TableContainer from "@mui/material/TableContainer";
 import useMediaQuery from "@mui/material/useMediaQuery";
 import { Field } from "./ui";
+import { useTableSort, sortRows, nodeValue, SortLabel } from "./table-sort";
+import TableHead from "@mui/material/TableHead";
 
 /** Shared, zero-based table paging controls for local and server-side lists. */
 export default function TablePagination({
@@ -127,6 +129,7 @@ function flatten(children: React.ReactNode): React.ReactElement[] {
 export function PaginatedTableContainer({ children, resetKey, ...props }: any) {
   const [page, setPage] = useState(0),
     [size, setSize] = useState(10);
+  const { sort, changeSort } = useTableSort(() => setPage(0));
   const table = React.Children.only(children) as React.ReactElement<any>;
   const parts = React.Children.toArray(
     table.props.children,
@@ -137,6 +140,50 @@ export function PaginatedTableContainer({ children, resetKey, ...props }: any) {
       (child.type === TableBody || child.type === "tbody"),
   );
   const rows = flatten(body?.props.children);
+  const head = parts.find(
+    (child) => child.type === TableHead || child.type === "thead",
+  );
+  const sorted = sortRows(rows, sort, (row, key) =>
+    nodeValue(flatten((row.props as any).children)[Number(key)]),
+  );
+  const sortedHead =
+    head &&
+    React.cloneElement(
+      head,
+      {},
+      flatten(head.props.children).map((row) =>
+        React.cloneElement(
+          row,
+          {},
+          flatten((row.props as any).children).map((cell: any, i) => {
+            const label = String(nodeValue(cell));
+            if (/^(Acciones?|Soporte|Detalle|Rendimientos)$/i.test(label))
+              return cell;
+            const active = sort.sortBy === String(i);
+            return React.cloneElement<any>(
+              cell,
+              {
+                ...(typeof cell.type === "string"
+                  ? {
+                      "aria-sort": active
+                        ? sort.sortDirection === "asc"
+                          ? "ascending"
+                          : "descending"
+                        : "none",
+                    }
+                  : { sortDirection: active ? sort.sortDirection : false }),
+              },
+              <SortLabel
+                label={cell.props.children}
+                active={active}
+                direction={sort.sortDirection}
+                onClick={() => changeSort(String(i))}
+              />,
+            );
+          }),
+        ),
+      ),
+    );
   const identity = rows.map((row) => row.key).join("|");
   useEffect(() => setPage(0), [identity, resetKey]);
   const current = Math.min(
@@ -151,9 +198,11 @@ export function PaginatedTableContainer({ children, resetKey, ...props }: any) {
         ? React.cloneElement(
             child,
             {},
-            rows.slice(current * size, (current + 1) * size),
+            sorted.slice(current * size, (current + 1) * size),
           )
-        : child,
+        : child === head
+          ? sortedHead
+          : child,
     ),
   );
   return (

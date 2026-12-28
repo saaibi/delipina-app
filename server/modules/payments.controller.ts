@@ -1,3 +1,4 @@
+import { tableOrder } from "../table-sort.js";
 import { imagePayload } from "../images.js";
 import {
   customerId,
@@ -311,9 +312,24 @@ export class PaymentsController {
     ];
     const where =
       "(p.receiver_id=$1 OR $2 OR p.client_id=$3) AND ($4::uuid IS NULL OR p.client_id=$4) AND (NOT $5 OR (NOT p.verified AND p.rejected_at IS NULL))";
+    const order = tableOrder(
+      req.query,
+      {
+        client_name: "cl.name",
+        created_at: "p.created_at",
+        amount: "p.amount",
+        method:
+          "CASE p.method WHEN 'cash' THEN 'Efectivo' WHEN 'nequi' THEN 'Nequi' ELSE 'Bancolombia' END",
+        status:
+          "CASE WHEN p.rejected_at IS NOT NULL THEN 'Rechazado' WHEN p.verified THEN 'Aplicado' ELSE 'En revisión' END",
+      },
+      "created_at",
+      "desc",
+      "p.id ASC",
+    );
     const rows = (
       await pool.query(
-        `SELECT p.*,EXISTS(SELECT 1 FROM payment_proofs f WHERE f.payment_id=p.id) has_proof,u.name AS receiver,cl.name AS client_name FROM payments p JOIN users u ON u.id=p.receiver_id JOIN users cl ON cl.id=p.client_id WHERE ${where} ORDER BY p.created_at DESC,p.id ${req.query.page !== undefined ? "LIMIT $6 OFFSET $7" : ""}`,
+        `SELECT p.*,EXISTS(SELECT 1 FROM payment_proofs f WHERE f.payment_id=p.id) has_proof,u.name AS receiver,cl.name AS client_name FROM payments p JOIN users u ON u.id=p.receiver_id JOIN users cl ON cl.id=p.client_id WHERE ${where} ORDER BY ${order} ${req.query.page !== undefined ? "LIMIT $6 OFFSET $7" : ""}`,
         req.query.page !== undefined ? [...params, size, page * size] : params,
       )
     ).rows;
