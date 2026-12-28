@@ -389,6 +389,8 @@ export function ManagementTable({
           page={currentPage + 1}
           color="primary"
           shape="circular"
+          showFirstButton
+          showLastButton
           size={wide ? "medium" : "small"}
           siblingCount={wide ? 1 : 0}
           disabled={!filtered.length}
