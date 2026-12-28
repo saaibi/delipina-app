@@ -1841,6 +1841,6 @@ footer {
 .management-table .MuiTableCell-root { white-space:normal; overflow-wrap:anywhere; padding:10px 8px; }
 .management-table .MuiChip-root { max-width:100%; height:auto; min-height:24px; }
 .management-table .MuiChip-label { white-space:normal; padding-top:3px; padding-bottom:3px; }
-.management-table .management-table-actions { width:160px; }
+.management-table .management-table-actions { width:1%; white-space:nowrap; }
 
 .settings-sections.settings-sections-wide { max-width:none; width:100%; margin:16px 0; }

@@ -234,7 +234,15 @@ export function ManagementTable({
                     data-label="Acciones"
                     className={users ? "management-table-actions" : undefined}
                   >
-                    <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.25 }}>
+                    <Box
+                      sx={{
+                        display: "flex",
+                        flexWrap: "nowrap",
+                        gap: 0.25,
+                        width: "max-content",
+                        "& > *": { flexShrink: 0 },
+                      }}
+                    >
                       {clients && onPayments && (
                         <Tooltip title="Ver abonos">
                           <IconButton
