@@ -72,7 +72,7 @@ export async function prepareDay(
   ).rows[0].cutoff;
   if (persist)
     await c.query(
-      "INSERT INTO business_days(day,cutoff_at) VALUES($1,$2) ON CONFLICT(day) DO UPDATE SET cutoff_at=COALESCE(business_days.cutoff_at,excluded.cutoff_at)",
+      "INSERT INTO business_days(day,cutoff_at) VALUES($1,$2) ON CONFLICT(day) DO UPDATE SET cutoff_at=COALESCE(business_days.cutoff_at,excluded.cutoff_at),deleted_at=CASE WHEN EXISTS(SELECT 1 FROM orders WHERE operation_day=excluded.day) THEN NULL ELSE business_days.deleted_at END,deleted_by=CASE WHEN EXISTS(SELECT 1 FROM orders WHERE operation_day=excluded.day) THEN NULL ELSE business_days.deleted_by END",
       [day, cutoff],
     );
   return { schedule, cutoff };

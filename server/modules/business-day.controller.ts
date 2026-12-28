@@ -62,7 +62,7 @@ export class BusinessDayController {
       "WHERE deleted_at IS NULL AND (intake_closed_at IS NOT NULL OR closed_at IS NOT NULL)";
     const rows = (
       await pool.query(
-        `SELECT to_char(day,'YYYY-MM-DD') AS day,intake_closed_at,closed_at,processed_at,automatic,summary,(SELECT count(*)::int FROM (SELECT DISTINCT COALESCE(o.delivered_by,o.courier_id) id FROM orders o WHERE o.demo_batch_id IS NULL AND o.operation_day=d.day AND COALESCE(o.delivered_by,o.courier_id) IS NOT NULL UNION SELECT p.receiver_id FROM payments p WHERE p.business_day=d.day) actors JOIN users u ON u.id=actors.id AND u.role='courier' WHERE NOT EXISTS(SELECT 1 FROM settlements s WHERE s.day=d.day AND s.courier_id=actors.id AND s.status='confirmed')) pending_settlements FROM business_days d ${where} ORDER BY day DESC LIMIT $1 OFFSET $2`,
+        `SELECT to_char(day,'YYYY-MM-DD') AS day,intake_closed_at,closed_at,processed_at,automatic,summary,(SELECT count(*)::int FROM orders o WHERE o.operation_day=d.day OR o.sale_day=d.day OR (o.window_start AT TIME ZONE 'America/Bogota')::date=d.day) AS order_count,(SELECT count(*)::int FROM (SELECT DISTINCT COALESCE(o.delivered_by,o.courier_id) id FROM orders o WHERE o.demo_batch_id IS NULL AND o.operation_day=d.day AND COALESCE(o.delivered_by,o.courier_id) IS NOT NULL UNION SELECT p.receiver_id FROM payments p WHERE p.business_day=d.day) actors JOIN users u ON u.id=actors.id AND u.role='courier' WHERE NOT EXISTS(SELECT 1 FROM settlements s WHERE s.day=d.day AND s.courier_id=actors.id AND s.status='confirmed')) pending_settlements FROM business_days d ${where} ORDER BY day DESC LIMIT $1 OFFSET $2`,
         [pageSize, page * pageSize],
       )
     ).rows;
@@ -98,16 +98,22 @@ export class BusinessDayController {
         ])
       ).rows[0];
       if (!row) fail(404, "Jornada no disponible");
+      if (
+        (
+          await c.query("SELECT 1 FROM orders WHERE operation_day=$1 OR sale_day=$1 OR (window_start AT TIME ZONE 'America/Bogota')::date=$1 LIMIT 1", [
+            day,
+          ])
+        ).rowCount
+      )
+        fail(409, "No puedes eliminar una jornada que tiene pedidos");
       if (row.deleted_at) return;
-      if (!row.closed_at)
-        fail(409, "Completa el cierre contable antes de eliminar la jornada");
       await c.query(
         "UPDATE business_days SET deleted_at=now(),deleted_by=$2 WHERE day=$1",
         [day, actor.id],
       );
       await c.query(
         "INSERT INTO audit(actor_id,action,entity_type,entity_id,details) VALUES($1,'business-day-deleted','business-day',$2,$3)",
-        [actor.id, day, { preservedOrdersAndPayments: true }],
+        [actor.id, day, { emptyDay: true, preservedPayments: true }],
       );
     });
     await broadcast();

@@ -1513,21 +1513,30 @@ test('Usuarios se restauran antes de 20 días y después se borran o quedan solo
  assert.ok((await pool.query('SELECT * FROM users WHERE id=$1',[waiting.id])).rows[0].deleted_at);assert.equal(await purgeExpiredUsers(true),0);
 });
 
-test('Administración retira jornadas cerradas sin borrar pedidos y sin que reaparezcan en el listado',async()=>{
- const day='2002-03-04';
+test('Solo administración elimina jornadas sin pedidos, con o sin cierre contable',async()=>{
+ const day='2002-03-04',empty='2002-03-05',openEmpty='2099-03-06';
  const order=(await pool.query('SELECT * FROM orders LIMIT 1')).rows[0];assert.ok(order);
  const id=randomUUID();await pool.query("INSERT INTO orders SELECT (jsonb_populate_record(NULL::orders,to_jsonb(o)||$2::jsonb)).* FROM orders o WHERE o.id=$1",[order.id,JSON.stringify({id,status:'delivered',operation_day:day,sale_day:day,window_start:day+'T12:00:00Z',window_end:day+'T13:00:00Z',courier_id:null,delivered_by:null})]);
- await pool.query("INSERT INTO business_days(day,closed_at,intake_closed_at) VALUES($1,now(),now()) ON CONFLICT(day) DO UPDATE SET closed_at=now(),intake_closed_at=now()",[day]);
- assert.equal((await call('client','delete','/business-days/'+day,{confirmation:day})).status,403);
- assert.equal((await call('admin','delete','/business-days/'+day,{})).status,400);
- assert.equal((await call('admin','delete','/business-days/'+day,{confirmation:day})).status,200);
- assert.equal((await pool.query('SELECT 1 FROM orders WHERE id=$1',[id])).rowCount,1);assert.ok((await pool.query('SELECT deleted_at FROM business_days WHERE day=$1',[day])).rows[0].deleted_at);
- assert.equal((await call('admin','get','/business-days?page=0&pageSize=100')).body.rows.some(r=>r.day===day),false);
- assert.equal((await call('admin','delete','/business-days/'+day,{confirmation:day})).status,200);
- const openDay='2099-03-05';
- await pool.query("INSERT INTO orders SELECT (jsonb_populate_record(NULL::orders,to_jsonb(o)||$2::jsonb)).* FROM orders o WHERE o.id=$1",[order.id,JSON.stringify({id:randomUUID(),status:'confirmed',operation_day:openDay,sale_day:openDay,window_start:openDay+'T12:00:00Z',window_end:openDay+'T13:00:00Z',courier_id:null,delivered_by:null})]);
- await pool.query("INSERT INTO business_days(day) VALUES($1) ON CONFLICT(day) DO UPDATE SET closed_at=NULL",[openDay]);
- assert.equal((await call('admin','delete','/business-days/'+openDay,{confirmation:openDay})).status,409);
+ await pool.query("INSERT INTO business_days(day,closed_at,intake_closed_at) VALUES($1,now(),now()),($2,now(),now()) ON CONFLICT(day) DO UPDATE SET closed_at=now(),intake_closed_at=now()",[day,empty]);
+ const courier=(await pool.query("SELECT id FROM users WHERE role='courier' LIMIT 1")).rows[0].id;
+ await pool.query('INSERT INTO settlements(id,courier_id,day,expected_cash,received_cash,verified_transfers) VALUES($1,$2,$3,0,0,0)',[randomUUID(),courier,empty]);
+ assert.equal((await call('client','delete','/business-days/'+empty,{confirmation:empty})).status,403);
+ assert.equal((await call('admin','delete','/business-days/'+empty,{})).status,400);
+ assert.equal((await call('admin','delete','/business-days/'+day,{confirmation:day})).status,409);
+ assert.equal((await pool.query('SELECT deleted_at FROM business_days WHERE day=$1',[day])).rows[0].deleted_at,null);
+ assert.equal((await pool.query('SELECT 1 FROM orders WHERE id=$1',[id])).rowCount,1);
+ assert.equal((await call('admin','delete','/business-days/'+empty,{confirmation:empty})).status,200);
+ assert.equal((await call('admin','delete','/business-days/'+empty,{confirmation:empty})).status,200);
+ const listed=(await call('admin','get','/business-days?page=0&pageSize=100')).body.rows;
+ assert.equal(listed.find(r=>r.day===day)?.order_count,1);
+ assert.equal(listed.some(r=>r.day===empty),false);
+ await pool.query("INSERT INTO business_days(day) VALUES($1)",[openEmpty]);
+ await pool.query('INSERT INTO settlements(id,courier_id,day,expected_cash,received_cash,verified_transfers) VALUES($1,$2,$3,0,0,0)',[randomUUID(),courier,openEmpty]);
+ assert.equal((await call('admin','delete','/business-days/'+openEmpty,{confirmation:openEmpty})).status,200);
+ await pool.query("INSERT INTO orders SELECT (jsonb_populate_record(NULL::orders,to_jsonb(o)||$2::jsonb)).* FROM orders o WHERE o.id=$1",[order.id,JSON.stringify({id:randomUUID(),status:'cancelled',operation_day:empty,sale_day:empty,window_start:empty+'T12:00:00Z',window_end:empty+'T13:00:00Z',courier_id:null,delivered_by:null})]);
+ const {prepareDay}=await import('../dist-server/business-day.js');const c=await pool.connect();try{const cfg=(await c.query('SELECT data FROM settings WHERE id=1')).rows[0].data;await prepareDay(c,empty,cfg,true);}finally{c.release();}
+ assert.equal((await pool.query('SELECT deleted_at FROM business_days WHERE day=$1',[empty])).rows[0].deleted_at,null);
+ assert.equal((await call('admin','delete','/business-days/'+empty,{confirmation:empty})).status,409);
 });
 
 test('Cambiar origen sin seleccionar coordenadas retira el punto anterior y los mapas conservan dirección y ciudad',async()=>{

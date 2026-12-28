@@ -108,7 +108,7 @@ export function ServerTable({ kind, canDelete = false }: any) {
                         ? new Date(r.closed_at).toLocaleString("es-CO")
                         : "Esperando cuadre / entregas",
                       r.pending_settlements,
-                      r.summary?.orders ?? "—",
+                      r.order_count ?? r.summary?.orders ?? "—",
                     ]
                 ).map((v, i) => (
                   <TableCell key={i}>{v}</TableCell>
@@ -119,7 +119,9 @@ export function ServerTable({ kind, canDelete = false }: any) {
                       color="error"
                       aria-label={"Eliminar jornada " + r.day}
                       onClick={() => D(r)}
-                      disabled={!r.closed_at}
+                      disabled={
+                        Number(r.order_count ?? r.summary?.orders ?? 1) > 0
+                      }
                     >
                       <DeleteOutline />
                     </IconButton>
@@ -133,8 +135,8 @@ export function ServerTable({ kind, canDelete = false }: any) {
       {deleting && (
         <Modal title="Eliminar jornada" onClose={() => !busy && D(null)}>
           <p>
-            ¿Eliminar del listado la jornada {deleting.day}? Sus pedidos, cobros
-            y cuadres se conservan.
+            ¿Eliminar del listado la jornada {deleting.day}? Esta jornada no
+            tiene pedidos.
           </p>
           <Button
             className="danger"
