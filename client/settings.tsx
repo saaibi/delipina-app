@@ -1,10 +1,11 @@
 import { AccountDeletion } from "./account-deletion";
 import { AppleWebButton } from "./apple-web";
-import { nativeIOS, NativeBridge } from "./native";
+import { nativeApp, nativeIOS, NativeBridge } from "./native";
 import AppleIcon from "@mui/icons-material/Apple";
 import { ModuleSettings } from "./module-settings";
 import { LocationPicker } from "./location-picker";
 import Slider from "@mui/material/Slider";
+import Box from "@mui/material/Box";
 import { readTextScale, saveTextScale } from "./text-scale";
 import { FeedbackSnackbar } from "./feedback";
 import { BranchManager } from "./branches";
@@ -196,97 +197,160 @@ export function SettingsView({
   return (
     <div className="settings-sections">
       {section === "general" && (
-        <section className="panel">
-          <AppleWebButton
-            linking
-            onSuccess={() =>
-              AF("Cuenta de Apple vinculada. Ya puedes usarla para ingresar.")
-            }
-            onError={(e) => AF(e.message)}
-          />
-          {!nativeIOS && appleFeedback && (
-            <Typography role="status" sx={{ mb: 2 }}>
-              {appleFeedback}
-            </Typography>
-          )}
-          {nativeIOS && (
-            <>
-              <Typography variant="h6">Acceso con Apple</Typography>
-              <Typography variant="body2" sx={{ mb: 1 }}>
-                Vincula tu cuenta de Apple para ingresar con ella y conservar
-                tus datos y permisos actuales.
+        <Box
+          className="general-settings-grid"
+          sx={{
+            display: "grid",
+            gridTemplateColumns: {
+              xs: "minmax(0,1fr)",
+              md: "repeat(2,minmax(0,1fr))",
+            },
+            gap: 2.5,
+            alignItems: "start",
+            "& > .panel": { m: 0, minWidth: 0 },
+            "& > .settings-full": { gridColumn: "1 / -1" },
+            "& .settings-card > .MuiTypography-h6": { mb: 1 },
+          }}
+        >
+          {(!nativeApp || nativeIOS) && (
+            <section className="panel settings-card">
+              <Typography variant="h6" component="h2">
+                Acceso con Apple
               </Typography>
-              <Button
-                disabled={appleBusy}
-                className="neutral"
-                sx={{ mb: 2 }}
-                onClick={async () => {
-                  AB(true);
-                  AF("");
-                  try {
-                    await NativeBridge.signInApple();
-                    AF(
-                      "Cuenta de Apple vinculada. Ya puedes usarla para ingresar.",
-                    );
-                  } catch (e) {
-                    AF(e.message || "No se pudo vincular Apple.");
-                  } finally {
-                    AB(false);
-                  }
-                }}
-              >
-                <AppleIcon sx={{ mr: 1 }} />
-                {appleBusy ? "Vinculando…" : "Vincular Apple"}
-              </Button>
-              {appleFeedback && (
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                Vincula Apple para ingresar y conservar tus datos y permisos.
+              </Typography>
+              <AppleWebButton
+                linking
+                onSuccess={() =>
+                  AF(
+                    "Cuenta de Apple vinculada. Ya puedes usarla para ingresar.",
+                  )
+                }
+                onError={(e) => AF(e.message)}
+              />
+              {!nativeIOS && appleFeedback && (
                 <Typography role="status" sx={{ mb: 2 }}>
                   {appleFeedback}
                 </Typography>
               )}
-            </>
+              {nativeIOS && (
+                <>
+                  <Button
+                    disabled={appleBusy}
+                    className="neutral"
+                    sx={{ mb: 2 }}
+                    onClick={async () => {
+                      AB(true);
+                      AF("");
+                      try {
+                        await NativeBridge.signInApple();
+                        AF(
+                          "Cuenta de Apple vinculada. Ya puedes usarla para ingresar.",
+                        );
+                      } catch (e) {
+                        AF(e.message || "No se pudo vincular Apple.");
+                      } finally {
+                        AB(false);
+                      }
+                    }}
+                  >
+                    <AppleIcon sx={{ mr: 1 }} />
+                    {appleBusy ? "Vinculando…" : "Vincular Apple"}
+                  </Button>
+                  {appleFeedback && (
+                    <Typography role="status" sx={{ mb: 2 }}>
+                      {appleFeedback}
+                    </Typography>
+                  )}
+                </>
+              )}
+            </section>
           )}
-          <Typography variant="h6">Guía de uso</Typography>
-          <Typography variant="body2" sx={{ mb: 1 }}>
-            Recorre los módulos disponibles para tu perfil, paso a paso.
-          </Typography>
-          <Button className="neutral" onClick={onShowGuide} sx={{ mb: 2 }}>
-            Ver guía
-          </Button>
-          {admin && <ModuleSettings settings={settings} onSaved={onRefresh} />}
-          <Typography variant="h6">Tamaño del texto</Typography>
-          <Typography id="text-scale-label">
-            Tamaño del texto · {textScale}%
-          </Typography>
-          <Slider
-            aria-labelledby="text-scale-label"
-            min={85}
-            max={130}
-            step={5}
-            value={textScale}
-            valueLabelDisplay="auto"
-            valueLabelFormat={(v) => `${v}%`}
-            onChange={(_, value) => {
-              const next = Number(value);
-              TS(next);
-              saveTextScale(next);
-            }}
-            sx={{ mt: 2, maxWidth: 420 }}
-          />
-          <Typography variant="body2">
-            Se aplica al instante y se guarda en este dispositivo.
-          </Typography>
-          <Button
-            className="neutral"
-            onClick={() => {
-              TS(100);
-              saveTextScale(100);
-            }}
+          <section className="panel settings-card">
+            <Typography variant="h6" component="h2">
+              Guía de uso
+            </Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+              Recorre los módulos disponibles para tu perfil, paso a paso.
+            </Typography>
+            <Button className="neutral" onClick={onShowGuide}>
+              Ver guía
+            </Button>
+          </section>
+          {admin && (
+            <section className="panel settings-card settings-full">
+              <ModuleSettings settings={settings} onSaved={onRefresh} />
+            </section>
+          )}
+          <section className="panel settings-card">
+            <Box
+              sx={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 2,
+                mb: 1,
+              }}
+            >
+              <Typography id="text-scale-label" variant="h6" component="h2">
+                Tamaño del texto
+              </Typography>
+              <Typography
+                sx={{
+                  fontWeight: 700,
+                  color: "primary.main",
+                  bgcolor: "#e6eee1",
+                  px: 1.5,
+                  py: 0.5,
+                  borderRadius: 2,
+                }}
+              >
+                {textScale}%
+              </Typography>
+            </Box>
+            <Typography variant="body2" color="text.secondary">
+              Ajusta la lectura en este dispositivo.
+            </Typography>
+            <Box sx={{ px: 1, my: 2 }}>
+              <Slider
+                aria-labelledby="text-scale-label"
+                min={85}
+                max={130}
+                step={5}
+                value={textScale}
+                valueLabelDisplay="auto"
+                valueLabelFormat={(v) => `${v}%`}
+                onChange={(_, value) => {
+                  const next = Number(value);
+                  TS(next);
+                  saveTextScale(next);
+                }}
+              />
+            </Box>
+            <Button
+              className="neutral"
+              onClick={() => {
+                TS(100);
+                saveTextScale(100);
+              }}
+            >
+              Restablecer a 100%
+            </Button>
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
+              Se aplica al instante y se guarda en este dispositivo.
+            </Typography>
+          </section>
+          <section className="panel settings-card">
+            <NotificationSettings controller={push} />
+          </section>
+          <Box
+            className="panel settings-card settings-full"
+            sx={{ "& > section": { mt: 0 } }}
           >
-            Restablecer a 100%
-          </Button>
-          <NotificationSettings controller={push} />
-          <AccountDeletion user={user} onDeleted={onAccountDeleted} />
-        </section>
+            <AccountDeletion user={user} onDeleted={onAccountDeleted} />
+          </Box>
+        </Box>
       )}
       {admin && section === "users" && (
         <section className="panel">

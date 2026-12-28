@@ -5,6 +5,7 @@ import { Button, Modal } from "./ui";
 import Switch from "@mui/material/Switch";
 import FormControlLabel from "@mui/material/FormControlLabel";
 import Alert from "@mui/material/Alert";
+import Typography from "@mui/material/Typography";
 import type { AppConfig } from "../shared/contracts";
 export function usePushPreferences(
   userId: string | undefined,
@@ -229,7 +230,9 @@ export function PushPermissionPrompt({ controller: p }: any) {
 export function NotificationSettings({ controller: p }: any) {
   return (
     <section>
-      <h2>Notificaciones</h2>
+      <Typography variant="h6" component="h2" sx={{ mb: 2 }}>
+        Notificaciones
+      </Typography>
       <FormControlLabel
         control={
           <Switch
@@ -239,14 +242,29 @@ export function NotificationSettings({ controller: p }: any) {
           />
         }
         label="Avisos en este dispositivo"
+        labelPlacement="start"
+        sx={{
+          flexDirection: "row-reverse !important",
+          m: 0,
+          px: 1.5,
+          py: 0.75,
+          width: "100%",
+          boxSizing: "border-box",
+          gap: 1,
+          justifyContent: "space-between",
+          bgcolor: "#f4f6f1",
+          borderRadius: 2,
+        }}
       />
-      <p>{p.status}</p>
+      <Typography variant="body2" sx={{ mt: 1.5 }}>
+        {p.status}
+      </Typography>
       {p.error && <Alert severity="error">{p.error}</Alert>}
-      <p>
+      <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
         Si el permiso está bloqueado, habilítalo en los ajustes de
         notificaciones de tu dispositivo o navegador. La campana mantiene tus
         avisos dentro de la aplicación.
-      </p>
+      </Typography>
     </section>
   );
 }
