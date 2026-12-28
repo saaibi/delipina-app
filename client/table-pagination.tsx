@@ -61,6 +61,10 @@ export default function TablePagination({
         </Typography>
       </Box>
       <Pagination
+        sx={{
+          width: { xs: "100%", sm: "auto" },
+          "& .MuiPagination-ul": { justifyContent: "center" },
+        }}
         count={pages}
         page={current + 1}
         color="primary"
