@@ -195,7 +195,7 @@ export function SettingsView({
   const [userTab, UT] = useState("staff");
   const [textScale, TS] = useState(readTextScale);
   return (
-    <div className="settings-sections">
+    <div className={section === "users" ? "settings-sections settings-sections-wide" : "settings-sections"}>
       {section === "general" && (
         <Box
           className="general-settings-grid"
