@@ -109,7 +109,14 @@ export function Chart({
                   {(tableRows || rows).slice(1).map((r, i) => (
                     <tr key={i}>
                       {r.map((v, j) => (
-                        <td key={j}>{String(v)}</td>
+                        <td
+                          key={j}
+                          data-sort-value={
+                            typeof v === "number" ? v : undefined
+                          }
+                        >
+                          {String(v)}
+                        </td>
                       ))}
                     </tr>
                   ))}

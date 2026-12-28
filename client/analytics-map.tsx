@@ -68,7 +68,7 @@ export function AnalyticsMap({ rows = [], unmappedOrders = 0, money }: any) {
                 <tr key={r.city}>
                   <td>{r.city}</td>
                   <td>{r.count}</td>
-                  <td>{money(r.total)}</td>
+                  <td data-sort-value={Number(r.total)}>{money(r.total)}</td>
                 </tr>
               ))}
             </tbody>
