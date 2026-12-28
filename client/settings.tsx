@@ -286,15 +286,6 @@ export function SettingsView({
           </Button>
           <NotificationSettings controller={push} />
           <AccountDeletion user={user} onDeleted={onAccountDeleted} />
-          <span>
-            <a href="/mapas-privacidad.html" target="_blank" rel="noreferrer">
-              Privacidad de mapas
-            </a>{" "}
-            ·{" "}
-            <a href="/mapas-condiciones.html" target="_blank" rel="noreferrer">
-              Condiciones de mapas
-            </a>
-          </span>
         </section>
       )}
       {admin && section === "users" && (
