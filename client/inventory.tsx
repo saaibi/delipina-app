@@ -11,7 +11,8 @@ import TableBody from "@mui/material/TableBody";
 import TableRow from "@mui/material/TableRow";
 import TableCell from "@mui/material/TableCell";
 import TableContainer from "@mui/material/TableContainer";
-import TablePagination from "@mui/material/TablePagination";
+import { PaginatedTableContainer } from "./table-pagination";
+import TablePagination from "./table-pagination";
 import { Button, Field, Select, Modal } from "./ui";
 import { api, cached } from "./offline";
 import { FeedbackSnackbar } from "./feedback";
@@ -73,6 +74,7 @@ export function InventoryView({ money }: any) {
     [modal, M] = useState<any>(null),
     [revision, V] = useState(0),
     [page, P] = useState(0),
+    [size, SIZE] = useState(10),
     [supplier, SUP] = useState(""),
     [kind, K] = useState(""),
     [historyProduct, HP] = useState(""),
@@ -94,7 +96,7 @@ export function InventoryView({ money }: any) {
   useEffect(() => {
     let live = true;
     cached(
-      `/inventory/movements?page=${page}&pageSize=10&supplierId=${supplier}&kind=${kind}&productId=${historyProduct}`,
+      `/inventory/movements?page=${page}&pageSize=${size}&supplierId=${supplier}&kind=${kind}&productId=${historyProduct}`,
     )
       .then((r) => {
         if (live) H(r);
@@ -105,7 +107,7 @@ export function InventoryView({ money }: any) {
     return () => {
       live = false;
     };
-  }, [page, supplier, kind, historyProduct, revision]);
+  }, [page, size, supplier, kind, historyProduct, revision]);
   const done = async () => {
     M(null);
     MSG("Inventario actualizado");
@@ -170,7 +172,7 @@ export function InventoryView({ money }: any) {
           ingreso activa el descuento al aceptar pedidos; los productos sin
           control no afectan el pedido.
         </p>
-        <TableContainer>
+        <PaginatedTableContainer>
           <Table size="small">
             <TableHead>
               <TableRow>
@@ -202,7 +204,7 @@ export function InventoryView({ money }: any) {
               ))}
             </TableBody>
           </Table>
-        </TableContainer>
+        </PaginatedTableContainer>
       </section>
       {!!data.legacyStock?.length && (
         <Alert severity="warning">
@@ -254,7 +256,7 @@ export function InventoryView({ money }: any) {
             Las salidas usan primero las compras más antiguas. Cada compra
             conserva los rendimientos registrados al recibirla.
           </p>
-          <TableContainer>
+          <PaginatedTableContainer>
             <Table size="small">
               <TableHead>
                 <TableRow>
@@ -292,7 +294,7 @@ export function InventoryView({ money }: any) {
                 ))}
               </TableBody>
             </Table>
-          </TableContainer>
+          </PaginatedTableContainer>
           {!data.lots.length && (
             <p>No hay compras con existencias disponibles.</p>
           )}
@@ -313,7 +315,7 @@ export function InventoryView({ money }: any) {
             madurez. Los ingresos anteriores conservan su cálculo.
           </p>
           <Button onClick={() => M({ kind: "rule" })}>Configurar merma</Button>
-          <TableContainer>
+          <PaginatedTableContainer>
             <Table size="small">
               <TableHead>
                 <TableRow>
@@ -365,7 +367,7 @@ export function InventoryView({ money }: any) {
                   ))}
               </TableBody>
             </Table>
-          </TableContainer>
+          </PaginatedTableContainer>
         </section>
       )}
       {tab === "history" && (
@@ -468,8 +470,11 @@ export function InventoryView({ money }: any) {
             component="div"
             count={history.total}
             page={page}
-            rowsPerPage={10}
-            rowsPerPageOptions={[10]}
+            rowsPerPage={size}
+            onRowsPerPageChange={(event) => {
+              SIZE(Number(event.target.value));
+              P(0);
+            }}
             onPageChange={(_, n) => P(n)}
             labelRowsPerPage="Movimientos por página"
             labelDisplayedRows={({ from, to, count }) =>

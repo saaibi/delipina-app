@@ -11,10 +11,8 @@ import TableHead from "@mui/material/TableHead";
 import TableBody from "@mui/material/TableBody";
 import TableRow from "@mui/material/TableRow";
 import TableCell from "@mui/material/TableCell";
-import Pagination from "@mui/material/Pagination";
-import MenuItem from "@mui/material/MenuItem";
+import TablePagination from "./table-pagination";
 import Box from "@mui/material/Box";
-import Typography from "@mui/material/Typography";
 import useMediaQuery from "@mui/material/useMediaQuery";
 import Chip from "@mui/material/Chip";
 import IconButton from "@mui/material/IconButton";
@@ -54,7 +52,6 @@ export function ManagementTable({
     [page, P] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(10);
   const tableRef = useRef<HTMLDivElement>(null);
-  const wide = useMediaQuery("(min-width:600px)");
   const mobile = useMediaQuery("(max-width:700px)");
   const clients = kind === "clients";
   const users = kind === "users" || clients;
@@ -339,84 +336,20 @@ export function ManagementTable({
           </TableBody>
         </Table>
       </TableContainer>
-      <Box
-        sx={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 1.5,
-          flexWrap: "wrap",
-          pt: 2,
+      <TablePagination
+        count={filtered.length}
+        page={currentPage}
+        rowsPerPage={rowsPerPage}
+        onRowsPerPageChange={(event) => {
+          setRowsPerPage(Number(event.target.value));
+          P(0);
+          tableRef.current?.scrollTo({ top: 0 });
         }}
-      >
-        <Box
-          sx={{
-            display: "flex",
-            alignItems: "center",
-            gap: 2,
-            flexWrap: "wrap",
-          }}
-        >
-          <Field
-            select
-            required={false}
-            fullWidth={false}
-            margin="none"
-            size="small"
-            label="Registros por página"
-            value={rowsPerPage}
-            sx={{ minWidth: 180 }}
-            onChange={(event) => {
-              setRowsPerPage(Number(event.target.value));
-              P(0);
-              tableRef.current?.scrollTo({ top: 0 });
-            }}
-          >
-            {[10, 25, 50, 100].map((value) => (
-              <MenuItem key={value} value={value}>
-                {value}
-              </MenuItem>
-            ))}
-          </Field>
-          <Typography variant="body2" color="text.secondary" aria-live="polite">
-            {filtered.length ? currentPage * rowsPerPage + 1 : 0}–
-            {Math.min((currentPage + 1) * rowsPerPage, filtered.length)} de{" "}
-            {filtered.length}
-          </Typography>
-        </Box>
-        <Pagination
-          count={pageCount}
-          page={currentPage + 1}
-          color="primary"
-          shape="circular"
-          showFirstButton
-          showLastButton
-          size={wide ? "medium" : "small"}
-          siblingCount={wide ? 1 : 0}
-          disabled={!filtered.length}
-          aria-label={
-            clients
-              ? "Páginas de clientes"
-              : users
-                ? "Páginas de usuarios"
-                : "Páginas de catálogo"
-          }
-          getItemAriaLabel={(type, value, selected) =>
-            type === "page"
-              ? `${selected ? "Página actual, página" : "Ir a la página"} ${value}`
-              : {
-                  previous: "Página anterior",
-                  next: "Página siguiente",
-                  first: "Primera página",
-                  last: "Última página",
-                }[type] || "Página"
-          }
-          onChange={(_, value) => {
-            P(value - 1);
-            tableRef.current?.scrollTo({ top: 0 });
-          }}
-        />
-      </Box>
+        onPageChange={(_, value) => {
+          P(value);
+          tableRef.current?.scrollTo({ top: 0 });
+        }}
+      />
     </>
   );
 }

@@ -4,7 +4,7 @@ import { customer } from "./access";
 import { StatusChip } from "./order-badges";
 import Chip from "@mui/material/Chip";
 import { AttachmentLink } from "./attachment-link";
-import TablePagination from "@mui/material/TablePagination";
+import TablePagination from "./table-pagination";
 import { attachment } from "./photos";
 import React, { useEffect, useRef, useState } from "react";
 import Table from "@mui/material/Table";
@@ -13,6 +13,7 @@ import TableBody from "@mui/material/TableBody";
 import TableRow from "@mui/material/TableRow";
 import TableCell from "@mui/material/TableCell";
 import TableContainer from "@mui/material/TableContainer";
+import { PaginatedTableContainer } from "./table-pagination";
 import Alert from "@mui/material/Alert";
 import { Button, Field, Select, Modal } from "./ui";
 import { api, cached } from "./offline";
@@ -61,7 +62,7 @@ export function CreditsView({
           value={q}
           onChange={(e) => Q(e.target.value)}
         />
-        <TableContainer>
+        <PaginatedTableContainer resetKey={q}>
           <Table size="small">
             <TableHead>
               <TableRow>
@@ -117,7 +118,7 @@ export function CreditsView({
                 ))}
             </TableBody>
           </Table>
-        </TableContainer>
+        </PaginatedTableContainer>
         {!accounts.length && <p>No hay saldos registrados.</p>}
       </div>
       {user.role === "courier" && (
@@ -557,6 +558,7 @@ export function PaymentHistory({
   const [rows, R] = useState([]),
     [total, T] = useState(0),
     [page, P] = useState(0),
+    [size, SIZE] = useState(10),
     [revision, V] = useState(0),
     [error, E] = useState(""),
     [busy, B] = useState(false),
@@ -570,14 +572,14 @@ export function PaymentHistory({
   useEffect(() => {
     let live = true;
     cached(
-      `/payments?page=${page}&pageSize=10${client ? `&clientId=${client.id}` : ""}${pendingOnly ? "&pending=true" : ""}`,
+      `/payments?page=${page}&pageSize=${size}${client ? `&clientId=${client.id}` : ""}${pendingOnly ? "&pending=true" : ""}`,
     )
       .then((data) => {
         if (live) {
           R(data.rows);
           T(data.total);
-          if (page > Math.max(0, Math.ceil(data.total / 10) - 1))
-            P(Math.max(0, Math.ceil(data.total / 10) - 1));
+          if (page > Math.max(0, Math.ceil(data.total / size) - 1))
+            P(Math.max(0, Math.ceil(data.total / size) - 1));
           E("");
         }
       })
@@ -587,7 +589,7 @@ export function PaymentHistory({
     return () => {
       live = false;
     };
-  }, [client?.id, page, pendingOnly, revision]);
+  }, [client?.id, page, size, pendingOnly, revision]);
   const review = async (p: any, rejected = false) => {
     B(true);
     E("");
@@ -743,8 +745,11 @@ export function PaymentHistory({
         component="div"
         count={total}
         page={page}
-        rowsPerPage={10}
-        rowsPerPageOptions={[10]}
+        rowsPerPage={size}
+        onRowsPerPageChange={(event) => {
+          SIZE(Number(event.target.value));
+          P(0);
+        }}
         onPageChange={(_, n) => P(n)}
         labelRowsPerPage="Abonos por página"
         labelDisplayedRows={({ from, to, count }) =>

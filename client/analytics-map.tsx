@@ -1,3 +1,4 @@
+import { PaginatedTableContainer } from "./table-pagination";
 import React, { useState } from "react";
 import { GoogleMapCanvas } from "./google-map-canvas";
 import { Select } from "./ui";
@@ -53,24 +54,26 @@ export function AnalyticsMap({ rows = [], unmappedOrders = 0, money }: any) {
       )}
       <details>
         <summary>Ver datos del mapa</summary>
-        <table className="chart-data">
-          <thead>
-            <tr>
-              <th>Ciudad</th>
-              <th>Pedidos</th>
-              <th>Valor aceptado</th>
-            </tr>
-          </thead>
-          <tbody>
-            {selected.map((r) => (
-              <tr key={r.city}>
-                <td>{r.city}</td>
-                <td>{r.count}</td>
-                <td>{money(r.total)}</td>
+        <PaginatedTableContainer>
+          <table className="chart-data">
+            <thead>
+              <tr>
+                <th>Ciudad</th>
+                <th>Pedidos</th>
+                <th>Valor aceptado</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {selected.map((r) => (
+                <tr key={r.city}>
+                  <td>{r.city}</td>
+                  <td>{r.count}</td>
+                  <td>{money(r.total)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </PaginatedTableContainer>
       </details>
     </section>
   );

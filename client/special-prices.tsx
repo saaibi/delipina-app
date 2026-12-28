@@ -8,7 +8,7 @@ import TableHead from "@mui/material/TableHead";
 import TableBody from "@mui/material/TableBody";
 import TableRow from "@mui/material/TableRow";
 import TableCell from "@mui/material/TableCell";
-import TableContainer from "@mui/material/TableContainer";
+import { PaginatedTableContainer } from "./table-pagination";
 import Alert from "@mui/material/Alert";
 import { Button, Field, Select } from "./ui";
 import { ProductPhoto } from "./products";
@@ -165,7 +165,7 @@ export function ClientPriceCatalog({
               <strong>{g.name}</strong>
             </AccordionSummary>
             <AccordionDetails>
-              <TableContainer>
+              <PaginatedTableContainer>
                 <Table size="small" aria-label={"Precios de " + g.name}>
                   <TableHead>
                     <TableRow>
@@ -251,7 +251,7 @@ export function ClientPriceCatalog({
                     )}
                   </TableBody>
                 </Table>
-              </TableContainer>
+              </PaginatedTableContainer>
             </AccordionDetails>
           </Accordion>
         ))}

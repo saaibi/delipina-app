@@ -4,7 +4,7 @@ import TableHead from "@mui/material/TableHead";
 import TableBody from "@mui/material/TableBody";
 import TableRow from "@mui/material/TableRow";
 import TableCell from "@mui/material/TableCell";
-import TableContainer from "@mui/material/TableContainer";
+import { PaginatedTableContainer } from "./table-pagination";
 export function DayClosings({ rows, money }: any) {
   return (
     <div className="panel">
@@ -12,7 +12,7 @@ export function DayClosings({ rows, money }: any) {
       {!rows.length ? (
         <p>Aún no hay cierres registrados.</p>
       ) : (
-        <TableContainer>
+        <PaginatedTableContainer>
           <Table size="small">
             <TableHead>
               <TableRow>
@@ -43,7 +43,7 @@ export function DayClosings({ rows, money }: any) {
               ))}
             </TableBody>
           </Table>
-        </TableContainer>
+        </PaginatedTableContainer>
       )}
     </div>
   );

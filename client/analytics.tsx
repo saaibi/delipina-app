@@ -1,3 +1,4 @@
+import { PaginatedTableContainer } from "./table-pagination";
 import { AnalyticsMap } from "./analytics-map";
 import { PeriodPicker, periodDates } from "./period-picker";
 import React, { useEffect, useRef, useState } from "react";
@@ -95,17 +96,26 @@ export function Chart({
           <div ref={root} role="img" aria-label={title} />
           <details>
             <summary>Ver datos del gráfico</summary>
-            <table className="chart-data">
-              <tbody>
-                {(tableRows || rows).map((r, i) => (
-                  <tr key={i}>
-                    {r.map((v, j) => (
-                      <td key={j}>{String(v)}</td>
+            <PaginatedTableContainer>
+              <table className="chart-data">
+                <thead>
+                  <tr>
+                    {(tableRows || rows)[0].map((v, j) => (
+                      <th key={j}>{String(v)}</th>
                     ))}
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {(tableRows || rows).slice(1).map((r, i) => (
+                    <tr key={i}>
+                      {r.map((v, j) => (
+                        <td key={j}>{String(v)}</td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </PaginatedTableContainer>
           </details>
         </>
       )}

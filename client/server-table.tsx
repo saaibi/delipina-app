@@ -5,7 +5,7 @@ import TableBody from "@mui/material/TableBody";
 import TableRow from "@mui/material/TableRow";
 import TableCell from "@mui/material/TableCell";
 import TableContainer from "@mui/material/TableContainer";
-import TablePagination from "@mui/material/TablePagination";
+import TablePagination from "./table-pagination";
 import Alert from "@mui/material/Alert";
 import DeleteOutline from "@mui/icons-material/DeleteOutlined";
 import IconButton from "@mui/material/IconButton";
@@ -14,13 +14,17 @@ import { Field } from "./ui";
 import { api } from "./offline";
 export function ServerTable({ kind, canDelete = false }: any) {
   const [page, P] = useState(0),
-    [size, S] = useState(25),
+    [size, S] = useState(kind === "audit" ? 50 : 10),
     [q, Q] = useState(""),
     [result, R] = useState<any>({ rows: [], total: 0 }),
     [error, E] = useState(""),
     [deleting, D] = useState<any>(null),
     [busy, B] = useState(false),
     [revision, V] = useState(0);
+  useEffect(() => {
+    P(0);
+    S(kind === "audit" ? 50 : 10);
+  }, [kind]);
   useEffect(() => {
     let live = true;
     const load = () =>
