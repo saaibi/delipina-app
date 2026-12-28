@@ -4,14 +4,17 @@ import People from "@mui/icons-material/People";
 import PriceChange from "@mui/icons-material/PriceChange";
 import FormControlLabel from "@mui/material/FormControlLabel";
 import Switch from "@mui/material/Switch";
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import Table from "@mui/material/Table";
 import TableContainer from "@mui/material/TableContainer";
 import TableHead from "@mui/material/TableHead";
 import TableBody from "@mui/material/TableBody";
 import TableRow from "@mui/material/TableRow";
 import TableCell from "@mui/material/TableCell";
-import TablePagination from "@mui/material/TablePagination";
+import Pagination from "@mui/material/Pagination";
+import Box from "@mui/material/Box";
+import Typography from "@mui/material/Typography";
+import useMediaQuery from "@mui/material/useMediaQuery";
 import Chip from "@mui/material/Chip";
 import IconButton from "@mui/material/IconButton";
 import Tooltip from "@mui/material/Tooltip";
@@ -48,6 +51,8 @@ export function ManagementTable({
   const [archived, SA] = useState(false);
   const [search, S] = useState(""),
     [page, P] = useState(0);
+  const tableRef = useRef<HTMLDivElement>(null);
+  const wide = useMediaQuery("(min-width:600px)");
   const clients = kind === "clients";
   const users = kind === "users" || clients;
   const filtered = rows
@@ -61,6 +66,8 @@ export function ManagementTable({
         .toLowerCase()
         .includes(search.toLowerCase()),
     );
+  const pageCount = Math.max(1, Math.ceil(filtered.length / 10));
+  const currentPage = Math.min(page, pageCount - 1);
   return (
     <>
       <Field
@@ -96,8 +103,16 @@ export function ManagementTable({
           }
         />
       )}
-      <TableContainer sx={{ maxHeight: 440 }}>
+      <TableContainer
+        ref={tableRef}
+        className={users ? "management-table-scroll" : undefined}
+        sx={{
+          maxHeight: 440,
+          ...(users && { overflowX: "hidden", overflowY: "auto" }),
+        }}
+      >
         <Table
+          className={users ? "management-table" : undefined}
           size="small"
           stickyHeader
           aria-label={
@@ -141,148 +156,169 @@ export function ManagementTable({
             </TableRow>
           </TableHead>
           <TableBody>
-            {filtered.slice(page * 10, page * 10 + 10).map((r) => (
-              <TableRow hover key={r.id}>
-                <TableCell sx={{ fontWeight: 600 }}>{r.name}</TableCell>
-                {users ? (
-                  <>
-                    <TableCell>{r.email}</TableCell>
-                    {clients ? (
-                      <>
-                        <TableCell>{money(r.credit_limit)}</TableCell>
-                        <TableCell>{money(r.credit_used)}</TableCell>
-                        <TableCell>{money(r.balance || 0)}</TableCell>
-                      </>
-                    ) : (
-                      <TableCell>{roles[r.role]}</TableCell>
-                    )}
-                  </>
-                ) : (
-                  <>
-                    <TableCell>{r.presentation}</TableCell>
-                    <TableCell>
-                      {
-                        {
-                          kg: "Kilogramos",
-                          lb: "Libras",
-                          arroba: "Arroba",
-                          pack: "Empaques",
-                        }[r.unit]
-                      }
-                    </TableCell>
-                    <TableCell sx={{ whiteSpace: "nowrap" }}>
-                      {money(r.price)}
-                    </TableCell>
-                  </>
-                )}
-                <TableCell>
-                  <Chip
-                    size="small"
-                    color={r.active ? "success" : "default"}
-                    variant="outlined"
-                    label={
-                      r.deleted_at
-                        ? "Eliminado"
-                        : r.active
-                          ? "Activo"
-                          : "Deshabilitado"
-                    }
-                  />
-                  {r.deleted_at && (
-                    <small style={{ display: "block", marginTop: 4 }}>
-                      Restaurable hasta{" "}
-                      {new Date(
-                        r.purge_at || +new Date(r.deleted_at) + 20 * 86400000,
-                      ).toLocaleDateString("es-CO")}
-                    </small>
-                  )}
-                </TableCell>
-                <TableCell sx={{ whiteSpace: "nowrap" }}>
-                  {clients && onPayments && (
-                    <Tooltip title="Ver abonos">
-                      <IconButton
-                        aria-label={"Abonos de " + r.name}
-                        onClick={() => onPayments(r)}
-                      >
-                        <Payments />
-                      </IconButton>
-                    </Tooltip>
-                  )}
-                  {clients && onBranches && (
-                    <Tooltip title="Sucursales del cliente">
-                      <IconButton
-                        aria-label={"Sucursales de " + r.name}
-                        onClick={() => onBranches(r)}
-                      >
-                        <LocationOn />
-                      </IconButton>
-                    </Tooltip>
-                  )}
-                  {clients && onMembers && (
-                    <Tooltip title="Usuarios del cliente">
-                      <IconButton
-                        aria-label={"Usuarios de " + r.name}
-                        onClick={() => onMembers(r)}
-                      >
-                        <People />
-                      </IconButton>
-                    </Tooltip>
-                  )}
-                  {clients && onPrices && (
-                    <Tooltip title="Precios del catálogo">
-                      <IconButton
-                        aria-label={"Precios de " + r.name}
-                        onClick={() => onPrices(r)}
-                      >
-                        <PriceChange />
-                      </IconButton>
-                    </Tooltip>
-                  )}
-                  <Tooltip title="Editar">
-                    <IconButton
-                      aria-label={"Editar " + r.name}
-                      onClick={() => onEdit(r)}
-                    >
-                      <Edit fontSize="small" />
-                    </IconButton>
-                  </Tooltip>
-                  {r.active ? (
-                    <Tooltip
-                      title={
-                        users ? "Eliminar usuario" : "Deshabilitar producto"
-                      }
-                    >
-                      <IconButton
-                        color="error"
-                        aria-label={
-                          (users ? "Eliminar " : "Deshabilitar ") + r.name
-                        }
-                        onClick={() => onRemove(r)}
-                      >
-                        {users ? (
-                          <DeleteOutline fontSize="small" />
-                        ) : (
-                          <Block fontSize="small" />
-                        )}
-                      </IconButton>
-                    </Tooltip>
+            {filtered
+              .slice(currentPage * 10, currentPage * 10 + 10)
+              .map((r) => (
+                <TableRow hover key={r.id}>
+                  <TableCell
+                    data-label={clients ? "Cliente" : "Nombre"}
+                    sx={{ fontWeight: 600 }}
+                  >
+                    {r.name}
+                  </TableCell>
+                  {users ? (
+                    <>
+                      <TableCell data-label="Correo">{r.email}</TableCell>
+                      {clients ? (
+                        <>
+                          <TableCell data-label="Cupo total">
+                            {money(r.credit_limit)}
+                          </TableCell>
+                          <TableCell data-label="Cupo utilizado">
+                            {money(r.credit_used)}
+                          </TableCell>
+                          <TableCell data-label="Saldo por cobrar">
+                            {money(r.balance || 0)}
+                          </TableCell>
+                        </>
+                      ) : (
+                        <TableCell data-label="Rol">{roles[r.role]}</TableCell>
+                      )}
+                    </>
                   ) : (
-                    <Tooltip title="Restaurar">
-                      <IconButton
-                        color="primary"
-                        aria-label={"Restaurar " + r.name}
-                        onClick={() => onRestore(r)}
-                      >
-                        <Restore fontSize="small" />
-                      </IconButton>
-                    </Tooltip>
+                    <>
+                      <TableCell>{r.presentation}</TableCell>
+                      <TableCell>
+                        {
+                          {
+                            kg: "Kilogramos",
+                            lb: "Libras",
+                            arroba: "Arroba",
+                            pack: "Empaques",
+                          }[r.unit]
+                        }
+                      </TableCell>
+                      <TableCell sx={{ whiteSpace: "nowrap" }}>
+                        {money(r.price)}
+                      </TableCell>
+                    </>
                   )}
-                </TableCell>
-              </TableRow>
-            ))}
+                  <TableCell data-label="Estado">
+                    <Chip
+                      size="small"
+                      color={r.active ? "success" : "default"}
+                      variant="outlined"
+                      label={
+                        r.deleted_at
+                          ? "Eliminado"
+                          : r.active
+                            ? "Activo"
+                            : "Deshabilitado"
+                      }
+                    />
+                    {r.deleted_at && (
+                      <small style={{ display: "block", marginTop: 4 }}>
+                        Restaurable hasta{" "}
+                        {new Date(
+                          r.purge_at || +new Date(r.deleted_at) + 20 * 86400000,
+                        ).toLocaleDateString("es-CO")}
+                      </small>
+                    )}
+                  </TableCell>
+                  <TableCell
+                    data-label="Acciones"
+                    className={users ? "management-table-actions" : undefined}
+                  >
+                    <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.25 }}>
+                      {clients && onPayments && (
+                        <Tooltip title="Ver abonos">
+                          <IconButton
+                            aria-label={"Abonos de " + r.name}
+                            onClick={() => onPayments(r)}
+                          >
+                            <Payments />
+                          </IconButton>
+                        </Tooltip>
+                      )}
+                      {clients && onBranches && (
+                        <Tooltip title="Sucursales del cliente">
+                          <IconButton
+                            aria-label={"Sucursales de " + r.name}
+                            onClick={() => onBranches(r)}
+                          >
+                            <LocationOn />
+                          </IconButton>
+                        </Tooltip>
+                      )}
+                      {clients && onMembers && (
+                        <Tooltip title="Usuarios del cliente">
+                          <IconButton
+                            aria-label={"Usuarios de " + r.name}
+                            onClick={() => onMembers(r)}
+                          >
+                            <People />
+                          </IconButton>
+                        </Tooltip>
+                      )}
+                      {clients && onPrices && (
+                        <Tooltip title="Precios del catálogo">
+                          <IconButton
+                            aria-label={"Precios de " + r.name}
+                            onClick={() => onPrices(r)}
+                          >
+                            <PriceChange />
+                          </IconButton>
+                        </Tooltip>
+                      )}
+                      <Tooltip title="Editar">
+                        <IconButton
+                          aria-label={"Editar " + r.name}
+                          onClick={() => onEdit(r)}
+                        >
+                          <Edit fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
+                      {r.active ? (
+                        <Tooltip
+                          title={
+                            users ? "Eliminar usuario" : "Deshabilitar producto"
+                          }
+                        >
+                          <IconButton
+                            color="error"
+                            aria-label={
+                              (users ? "Eliminar " : "Deshabilitar ") + r.name
+                            }
+                            onClick={() => onRemove(r)}
+                          >
+                            {users ? (
+                              <DeleteOutline fontSize="small" />
+                            ) : (
+                              <Block fontSize="small" />
+                            )}
+                          </IconButton>
+                        </Tooltip>
+                      ) : (
+                        <Tooltip title="Restaurar">
+                          <IconButton
+                            color="primary"
+                            aria-label={"Restaurar " + r.name}
+                            onClick={() => onRestore(r)}
+                          >
+                            <Restore fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+                      )}
+                    </Box>
+                  </TableCell>
+                </TableRow>
+              ))}
             {!filtered.length && (
               <TableRow>
-                <TableCell colSpan={users ? 5 : 6}>
+                <TableCell
+                  className="management-table-empty"
+                  colSpan={clients ? 7 : users ? 5 : 6}
+                >
                   No hay resultados para esta búsqueda.
                 </TableCell>
               </TableRow>
@@ -290,17 +326,52 @@ export function ManagementTable({
           </TableBody>
         </Table>
       </TableContainer>
-      <TablePagination
-        component="div"
-        count={filtered.length}
-        page={Math.min(page, Math.max(0, Math.ceil(filtered.length / 10) - 1))}
-        onPageChange={(_, p) => P(p)}
-        rowsPerPage={10}
-        rowsPerPageOptions={[10]}
-        labelDisplayedRows={({ from, to, count }) =>
-          `${from}–${to} de ${count}`
-        }
-      />
+      <Box
+        sx={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 1.5,
+          flexWrap: "wrap",
+          pt: 2,
+        }}
+      >
+        <Typography variant="body2" color="text.secondary" aria-live="polite">
+          {filtered.length ? currentPage * 10 + 1 : 0}–
+          {Math.min((currentPage + 1) * 10, filtered.length)} de{" "}
+          {filtered.length}
+        </Typography>
+        <Pagination
+          count={pageCount}
+          page={currentPage + 1}
+          color="primary"
+          shape="circular"
+          size={wide ? "medium" : "small"}
+          siblingCount={wide ? 1 : 0}
+          disabled={!filtered.length}
+          aria-label={
+            clients
+              ? "Páginas de clientes"
+              : users
+                ? "Páginas de usuarios"
+                : "Páginas de catálogo"
+          }
+          getItemAriaLabel={(type, value, selected) =>
+            type === "page"
+              ? `${selected ? "Página actual, página" : "Ir a la página"} ${value}`
+              : {
+                  previous: "Página anterior",
+                  next: "Página siguiente",
+                  first: "Primera página",
+                  last: "Última página",
+                }[type] || "Página"
+          }
+          onChange={(_, value) => {
+            P(value - 1);
+            tableRef.current?.scrollTo({ top: 0 });
+          }}
+        />
+      </Box>
     </>
   );
 }
