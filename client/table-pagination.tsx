@@ -26,43 +26,64 @@ export default function TablePagination({
     <Box
       className={className}
       sx={{
-        display: "flex",
+        display: "grid",
+        containerType: "inline-size",
+        gridTemplateColumns: {
+          xs: "minmax(0, 1fr) auto",
+          sm: "minmax(0, 1fr) auto minmax(0, 1fr)",
+        },
         alignItems: "center",
-        justifyContent: "space-between",
         gap: 1.5,
-        flexWrap: "wrap",
         pt: 2,
       }}
     >
-      <Box
-        sx={{ display: "flex", alignItems: "center", gap: 2, flexWrap: "wrap" }}
+      <Field
+        select
+        required={false}
+        fullWidth={false}
+        margin="none"
+        size="small"
+        label={labelRowsPerPage}
+        value={rowsPerPage}
+        disabled={disabled}
+        sx={{
+          width: { xs: "100%", sm: "min(180px, 100%)" },
+          minWidth: 0,
+          maxWidth: 240,
+          justifySelf: "start",
+        }}
+        onChange={onRowsPerPageChange}
       >
-        <Field
-          select
-          required={false}
-          fullWidth={false}
-          margin="none"
-          size="small"
-          label={labelRowsPerPage}
-          value={rowsPerPage}
-          disabled={disabled}
-          sx={{ minWidth: 180 }}
-          onChange={onRowsPerPageChange}
-        >
-          {[10, 25, 50, 100].map((value) => (
-            <MenuItem key={value} value={value}>
-              {value}
-            </MenuItem>
-          ))}
-        </Field>
-        <Typography variant="body2" color="text.secondary" aria-live="polite">
-          {count ? current * rowsPerPage + 1 : 0}–
-          {Math.min((current + 1) * rowsPerPage, count)} de {count}
-        </Typography>
-      </Box>
+        {[10, 25, 50, 100].map((value) => (
+          <MenuItem key={value} value={value}>
+            {value}
+          </MenuItem>
+        ))}
+      </Field>
+      <Typography
+        variant="body2"
+        color="text.secondary"
+        aria-live="polite"
+        sx={{
+          textAlign: { xs: "right", sm: "center" },
+          whiteSpace: "nowrap",
+          justifySelf: { xs: "end", sm: "center" },
+        }}
+      >
+        {count ? current * rowsPerPage + 1 : 0}–
+        {Math.min((current + 1) * rowsPerPage, count)} de {count}
+      </Typography>
       <Pagination
         sx={{
-          width: { xs: "100%", sm: "auto" },
+          gridColumn: "1 / -1",
+          width: "100%",
+          justifySelf: "center",
+          "@container (min-width:760px)": {
+            gridColumn: "3",
+            gridRow: 1,
+            width: "auto",
+            justifySelf: "end",
+          },
           "& .MuiPagination-ul": { justifyContent: "center" },
         }}
         count={pages}
