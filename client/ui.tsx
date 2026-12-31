@@ -642,7 +642,7 @@ export function Navigation({
           transition: "transform 180ms ease, opacity 180ms ease",
           "@media (prefers-reduced-motion: reduce)": { transition: "none" },
           mx: "auto",
-          borderRadius: "999px",
+          borderRadius: "24px",
           border: "1px solid #dfe6d7",
           backgroundColor: "rgba(255, 255, 255, 0.96)",
           boxShadow: "0 4px 18px rgba(20, 62, 43, 0.16)",
@@ -681,7 +681,7 @@ export function Navigation({
                 px: 0.75,
                 py: 0.75,
                 mx: "2px",
-                borderRadius: "999px",
+                borderRadius: "20px",
                 color: "text.secondary",
                 transition: "background-color 180ms ease, color 180ms ease",
                 "&.Mui-selected": {
