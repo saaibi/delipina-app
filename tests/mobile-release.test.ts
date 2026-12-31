@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 // @ts-ignore Release helpers run directly in Node on the hosted runners.
 import {releaseVersion, alphaAction} from '../scripts/release/decisions.mjs';
 // @ts-ignore
-import {publishAlpha} from '../scripts/release/play.mjs';
+import {publishAlpha,countryScope} from '../scripts/release/play.mjs';
 // @ts-ignore
 import {distribute} from '../scripts/release/apple.mjs';
 // @ts-ignore
@@ -59,16 +59,33 @@ test('La entrega Android reutiliza un bundle existente y solo modifica Alpha', a
     calls.push({url,method,body});
     if(url.endsWith('/edits')) return {id:'edit'};
     if(url.endsWith('/tracks/alpha')&&!method) return {track:'alpha',releases:[]};
+    if(url.endsWith('/countryAvailability/alpha')) return {countries:[{countryCode:'CO'},{countryCode:'VE'}],restOfWorld:false,syncWithProduction:false};
     if(url.endsWith('/bundles')) return {bundles:[{versionCode:27}]};
     return {};
   };
   await publishAlpha({code:27,version:'1.0.25',file:'/not-needed',token:'test',notes:'Pruebas',send});
-  const change=calls.find(c=>c.method==='PUT');
-  assert.equal(change?.body.track,'alpha');
+  const change=calls.find(c=>c.method==='PATCH');
+  assert.ok(change?.url.endsWith('/tracks/alpha'));
   assert.deepEqual(change?.body.releases[0].versionCodes,['27']);
   assert.ok(calls.some(c=>c.url.endsWith(':validate')));
   assert.ok(calls.some(c=>c.url.endsWith(':commit')));
   assert.ok(calls.every(c=>!c.url.includes('/production')&&!c.url.includes('/tracks/internal')));
+});
+
+test('Los países de Alpha no se amplían ni se sincronizan con producción al subir una versión',async()=>{
+  assert.equal(countryScope({countries:[{countryCode:'VE'},{countryCode:'CO'}]}),countryScope({countries:[{countryCode:'CO'},{countryCode:'VE'}],restOfWorld:false,syncWithProduction:false}));
+  let reads=0;const calls:string[]=[];
+  const send=async(url:string,method?:string)=>{
+    calls.push(method+' '+url);
+    if(url.endsWith('/edits')) return {id:'edit'};
+    if(url.endsWith('/tracks/alpha')&&!method) return {track:'alpha',releases:[]};
+    if(url.endsWith('/bundles')) return {bundles:[{versionCode:27}]};
+    if(url.endsWith('/countryAvailability/alpha')) return {countries:[{countryCode:'CO'},{countryCode:++reads===1?'VE':'US'}]};
+    return {};
+  };
+  await assert.rejects(publishAlpha({code:27,version:'1.0.25',file:'',token:'test',notes:'',send}),/países/);
+  assert.ok(!calls.some(c=>c.endsWith(':commit')));
+  assert.ok(calls.some(c=>c.startsWith('DELETE')));
 });
 
 test('Reintentar una entrega Android completada no vuelve a publicar', async()=>{

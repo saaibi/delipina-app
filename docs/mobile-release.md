@@ -31,6 +31,10 @@ Secretos del entorno:
 
 Variables del entorno: `DELIPINA_PLAY_PROVIDER` (nombre completo del proveedor OIDC) y `DELIPINA_PLAY_SERVICE` (correo de la cuenta de servicio).
 
+`DELIPINA_PLAY_COUNTRIES` limita Alpha a `CO,VE` por defecto. El envío usa PATCH y comprueba la disponibilidad antes y después de actualizar la versión; si Google cambia los países, se descarta la edición sin publicarla. Para autorizar otro alcance, actualizar primero los países en Play Console y esta variable. No se modifica la disponibilidad de producción.
+
+La identidad OIDC de este repositorio utiliza el prefijo inmutable `repo:saaibi@13651110/delipina-app@1460679232`, seguido de `:environment:delipina-release`. Consultarlo con `gh api repos/saaibi/delipina-app/actions/oidc/customization/sub --jq .sub_claim_prefix` antes de recrear el proveedor; el formato antiguo sin IDs no autentica.
+
 Variables del repositorio: `ANDROID_AUTOMATION_ENABLED` e `IOS_AUTOMATION_ENABLED`. Solo el valor literal `true` habilita cada plataforma. Cambiarlas a `false` pausa nuevas entregas sin alterar las versiones que ya están en las tiendas.
 
 ## Mantenimiento
