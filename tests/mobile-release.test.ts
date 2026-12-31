@@ -6,6 +6,39 @@ import {releaseVersion, alphaAction} from '../scripts/release/decisions.mjs';
 import {publishAlpha} from '../scripts/release/play.mjs';
 // @ts-ignore
 import {distribute} from '../scripts/release/apple.mjs';
+// @ts-ignore
+import {productionGate,promoteAndroid,submitApple} from '../scripts/release/production.mjs';
+
+test('Producción exige habilitación y confirmación literal independientes de pruebas',()=>{
+  const input={enabled:'false',confirmation:'PUBLICAR DELIPINA',version:'1.0.25',code:27};
+  assert.throws(()=>productionGate(input));
+  assert.throws(()=>productionGate({...input,enabled:'true',confirmation:'yes'}));
+  assert.throws(()=>productionGate({...input,enabled:'true',code:NaN}));
+  assert.doesNotThrow(()=>productionGate({...input,enabled:'true'}));
+});
+
+test('Producción Android rechaza compilaciones que no estén antes en Alpha',async()=>{
+  const changes:string[]=[];
+  const send=async(url:string,method?:string)=>{
+    if(method==='PUT') changes.push(url);
+    if(url.endsWith('/edits')) return {id:'edit'};
+    return {releases:[]};
+  };
+  await assert.rejects(promoteAndroid({code:27,version:'1.0.25',token:'test',notes:'',send}),/Alpha/);
+  assert.deepEqual(changes,[]);
+});
+
+test('Producción Apple exige una ficha preparada y no crea otra a ciegas',async()=>{
+  let mutations=0;
+  const api=async(path:string,method?:string)=>{
+    if(method) mutations++;
+    if(path.startsWith('apps?')) return [{id:'6851427403'}];
+    if(path.startsWith('builds?')) return [{id:'build',attributes:{processingState:'VALID',usesNonExemptEncryption:false}}];
+    return [];
+  };
+  await assert.rejects(submitApple({code:27,version:'1.0.25',api}),/ficha/);
+  assert.equal(mutations,0);
+});
 
 test('Las versiones son estables al reintentar y superan la última entrega manual', () => {
   assert.deepEqual(releaseVersion(1), {version:'1.0.25',code:27});

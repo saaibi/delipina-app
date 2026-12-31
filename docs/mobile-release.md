@@ -41,4 +41,12 @@ Variables del repositorio: `ANDROID_AUTOMATION_ENABLED` e `IOS_AUTOMATION_ENABLE
 - Un envío correcto a Alpha no elimina el tiempo de revisión de Google. Una carga correcta a Apple tampoco elimina su procesamiento.
 - Para una entrega a producción hace falta un proceso separado y autorización expresa.
 
+## Producción preparada, sin activar
+
+`Producción manual de Delipiña (deshabilitada)` solo tiene disparador manual. Actualmente `PRODUCTION_AUTOMATION_ENABLED=false` y el entorno separado `delipina-production` no tiene credenciales. La identidad de pruebas de Google no puede publicar en producción ni autenticar este segundo workflow.
+
+Cuando Google apruebe el acceso y se autorice publicar, configurar en ese entorno una identidad distinta con acceso a producción de Delipiña y sus variables `DELIPINA_PLAY_PRODUCTION_PROVIDER` / `DELIPINA_PLAY_PRODUCTION_SERVICE`. Para Apple, configurar sus secretos de App Store Connect y completar primero la ficha de la versión con sus capturas. Solo entonces habilitar la variable del repositorio y lanzar manualmente el workflow, indicando la versión, número de compilación probado y `PUBLICAR DELIPINA`.
+
+Android promueve el bundle que ya esté en Alpha, sin recompilar ni cambiar su firma. Apple usa la compilación ya procesada en TestFlight, envía la ficha preparada a revisión y conserva la publicación final manual después de la aprobación. Los borradores y envíos ajenos se conservan. No se ha ejecutado este flujo contra producción.
+
 Referencias: [GitHub OIDC en Google Cloud](https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines), [cifrado de compilaciones en Apple](https://developer.apple.com/documentation/appstoreconnectapi/build/attributes-data.dictionary).

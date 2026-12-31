@@ -1,0 +1,68 @@
+name: Producción manual de Delipiña (deshabilitada)
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Plataforma que ya fue probada
+        type: choice
+        options: [android, ios]
+        required: true
+      version:
+        description: Versión exacta probada (ejemplo 1.0.25)
+        required: true
+      code:
+        description: Número de compilación exacto probado
+        required: true
+      confirmation:
+        description: Escribir PUBLICAR DELIPINA para confirmar
+        required: true
+concurrency:
+  group: delipina-test-stores
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  promote:
+    if: github.ref == 'refs/heads/main' && vars.PRODUCTION_AUTOMATION_ENABLED == 'true'
+    environment: delipina-production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      VERSION: ${{ inputs.version }}
+      BUILD_CODE: ${{ inputs.code }}
+      CONFIRMATION: ${{ inputs.confirmation }}
+      PRODUCTION_ENABLED: ${{ vars.PRODUCTION_AUTOMATION_ENABLED }}
+      PLATFORM: ${{ inputs.platform }}
+      RELEASE_NOTES: Mejoras de navegación, tablas y estabilidad de Delipiña.
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 26.13.1
+      - name: Validar confirmación y versión
+        run: |
+          node --input-type=module <<'JS'
+          import {productionGate} from './scripts/release/production.mjs';
+          productionGate({enabled:process.env.PRODUCTION_ENABLED,confirmation:process.env.CONFIRMATION,version:process.env.VERSION,code:Number(process.env.BUILD_CODE)});
+          JS
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3
+        if: inputs.platform == 'android'
+        id: google
+        with:
+          workload_identity_provider: ${{ vars.DELIPINA_PLAY_PRODUCTION_PROVIDER }}
+          service_account: ${{ vars.DELIPINA_PLAY_PRODUCTION_SERVICE }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
+          create_credentials_file: false
+      - name: Promover la compilación ya probada
+        env:
+          PLAY_TOKEN: ${{ steps.google.outputs.access_token }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_ISSUER_ID: ${{ secrets.APPLE_ISSUER_ID }}
+          APPLE_KEY_ID: ${{ secrets.APPLE_KEY_ID }}
+        run: node scripts/release/production.mjs
