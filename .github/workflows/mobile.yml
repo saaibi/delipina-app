@@ -1,0 +1,174 @@
+name: Entrega móvil de Delipiña
+on:
+  workflow_run:
+    workflows: [Verify]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Plataforma a entregar
+        type: choice
+        options: [both, android, ios]
+        default: both
+concurrency:
+  group: delipina-test-stores
+  cancel-in-progress: false
+permissions:
+  contents: read
+env:
+  RELEASE_NOTES: Mejoras de navegación, tablas y estabilidad de Delipiña.
+jobs:
+  release:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      sha: ${{ steps.release.outputs.sha }}
+      version: ${{ steps.release.outputs.version }}
+      code: ${{ steps.release.outputs.code }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 26.13.1
+      - name: Versionar el commit verificado
+        id: release
+        run: |
+          base=52df434f8749c48cc31158b3f496d4aa89c2a820
+          git merge-base --is-ancestor "$base" HEAD
+          number=$(git rev-list --count --first-parent "$base..HEAD")
+          node --input-type=module - "$number" <<'JS' >> "$GITHUB_OUTPUT"
+          import {releaseVersion} from './scripts/release/decisions.mjs';
+          const {version,code}=releaseVersion(Number(process.argv[2]));
+          console.log('code='+code); console.log('version='+version);
+          JS
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - run: npm ci && npm run build
+      - name: Estado de la automatización
+        env:
+          ANDROID: ${{ vars.ANDROID_AUTOMATION_ENABLED }}
+          IOS: ${{ vars.IOS_AUTOMATION_ENABLED }}
+        run: |
+          printf 'Android activo: %s\niOS activo: %s\nDestino exclusivo: Alpha y TestFlight\n' "$ANDROID" "$IOS" >> "$GITHUB_STEP_SUMMARY"
+  android:
+    needs: release
+    if: vars.ANDROID_AUTOMATION_ENABLED == 'true' && (github.event_name != 'workflow_dispatch' || inputs.platform != 'ios')
+    environment: delipina-release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      BUILD_CODE: ${{ needs.release.outputs.code }}
+      VERSION: ${{ needs.release.outputs.version }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.release.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 26.13.1
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Crear bundle de Delipiña
+        env:
+          SERVICES: ${{ secrets.ANDROID_GOOGLE_SERVICES }}
+        run: |
+          umask 077
+          test -n "$SERVICES"
+          printf '%s' "$SERVICES" | base64 -d > android/app/google-services.json
+          npm ci && npm run build
+          node_modules/.bin/cap sync android
+          python3 scripts/release/android-version.py
+          cd android && ./gradlew --no-daemon bundleRelease
+      - name: Firmar con la clave de carga de Delipiña
+        env:
+          UPLOAD_KEY: ${{ secrets.ANDROID_UPLOAD_KEY }}
+          UPLOAD_PASS: ${{ secrets.ANDROID_UPLOAD_PASSWORD }}
+          UPLOAD_ALIAS: ${{ secrets.ANDROID_UPLOAD_ALIAS }}
+        run: |
+          umask 077
+          test -n "$UPLOAD_KEY" && test -n "$UPLOAD_PASS" && test -n "$UPLOAD_ALIAS"
+          store="$RUNNER_TEMP/delipina-upload.jks"
+          trap 'rm -f "$store"' EXIT
+          printf '%s' "$UPLOAD_KEY" | base64 -d > "$store"
+          export AAB_PATH="$RUNNER_TEMP/Delipina.aab"
+          echo "AAB_PATH=$AAB_PATH" >> "$GITHUB_ENV"
+          jarsigner -keystore "$store" -storepass:env UPLOAD_PASS -keypass:env UPLOAD_PASS -signedjar "$AAB_PATH" android/app/build/outputs/bundle/release/app-release.aab "$UPLOAD_ALIAS"
+          jarsigner -verify "$AAB_PATH"
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3
+        id: google
+        with:
+          workload_identity_provider: ${{ vars.DELIPINA_PLAY_PROVIDER }}
+          service_account: ${{ vars.DELIPINA_PLAY_SERVICE }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
+          create_credentials_file: false
+      - name: Publicar exclusivamente en la prueba cerrada Alpha
+        env:
+          PLAY_TOKEN: ${{ steps.google.outputs.access_token }}
+        run: node scripts/release/play.mjs
+  apple:
+    needs: release
+    if: vars.IOS_AUTOMATION_ENABLED == 'true' && (github.event_name != 'workflow_dispatch' || inputs.platform != 'android')
+    environment: delipina-release
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      BUILD_CODE: ${{ needs.release.outputs.code }}
+      VERSION: ${{ needs.release.outputs.version }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.release.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 26.13.1
+      - name: Comprobar si esta compilación ya se cargó
+        id: existing
+        env:
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_ISSUER_ID: ${{ secrets.APPLE_ISSUER_ID }}
+          APPLE_KEY_ID: ${{ secrets.APPLE_KEY_ID }}
+        run: node scripts/release/apple-existing.mjs >> "$GITHUB_OUTPUT"
+      - name: Preparar iOS con Firebase
+        if: steps.existing.outputs.exists != 'true'
+        env:
+          SERVICES: ${{ secrets.IOS_GOOGLE_SERVICES }}
+        run: |
+          umask 077
+          test -n "$SERVICES"
+          printf '%s' "$SERVICES" | base64 -D > ios/App/App/GoogleService-Info.plist
+          npm ci && npm run build
+          node_modules/.bin/cap sync ios
+          python3 scripts/ios-preflight.py
+          xcodebuild -version
+      - name: Firmar y cargar exclusivamente a App Store Connect
+        if: steps.existing.outputs.exists != 'true'
+        env:
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_ISSUER_ID: ${{ secrets.APPLE_ISSUER_ID }}
+          APPLE_KEY_ID: ${{ secrets.APPLE_KEY_ID }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+        run: bash scripts/release/ios.sh
+      - name: Distribuir exclusivamente en TestFlight
+        env:
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_ISSUER_ID: ${{ secrets.APPLE_ISSUER_ID }}
+          APPLE_KEY_ID: ${{ secrets.APPLE_KEY_ID }}
+        run: node scripts/release/apple.mjs
