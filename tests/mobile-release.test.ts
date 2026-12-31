@@ -28,6 +28,21 @@ test('Producción Android rechaza compilaciones que no estén antes en Alpha',as
   assert.deepEqual(changes,[]);
 });
 
+test('La promoción futura a producción también conserva la disponibilidad de países',async()=>{
+  const changes:string[]=[];let reads=0;
+  const send=async(url:string,method?:string)=>{
+    changes.push(method+' '+url);
+    if(url.endsWith('/edits')) return {id:'edit'};
+    if(url.endsWith('/tracks/alpha')) return {releases:[{status:'completed',versionCodes:['27']}]};
+    if(url.endsWith('/tracks/production')) return {releases:[]};
+    if(url.endsWith('/countryAvailability/production')) return {countries:[{countryCode:++reads===1?'CO':'US'}]};
+    return {};
+  };
+  await assert.rejects(promoteAndroid({code:27,version:'1.0.25',token:'test',notes:'',send}),/países/);
+  assert.ok(changes.some(c=>c.startsWith('PATCH')));
+  assert.ok(!changes.some(c=>c.endsWith(':commit')));
+});
+
 test('Producción Apple exige una ficha preparada y no crea otra a ciegas',async()=>{
   let mutations=0;
   const api=async(path:string,method?:string)=>{

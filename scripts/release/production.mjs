@@ -1,5 +1,6 @@
 import {pathToFileURL} from 'node:url';
 import {apple,request,report,required,ref,bundle} from './stores.mjs';
+import {countryScope} from './play.mjs';
 
 export function productionGate({enabled,confirmation,version,code}) {
   if(enabled!=='true'||confirmation!=='PUBLICAR DELIPINA') throw Error('Producción no está autorizada ni habilitada');
@@ -16,7 +17,9 @@ export async function promoteAndroid({code,version,token,notes,send=request}) {
     const current=await api(edit+'/tracks/production');
     if(current.releases?.some(r=>r.versionCodes?.some(v=>Number(v)>=code))) throw Error('Producción ya tiene esta compilación o una posterior');
     if(current.releases?.some(r=>r.status!=='completed')) throw Error('Hay una entrega de producción pendiente; se conserva');
-    await api(edit+'/tracks/production','PUT',{track:'production',releases:[{name:version,versionCodes:[String(code)],status:'completed',releaseNotes:[{language:'es-419',text:notes}]}]});
+    const countries=countryScope(await api(edit+'/countryAvailability/production'));
+    await api(edit+'/tracks/production','PATCH',{releases:[{name:version,versionCodes:[String(code)],status:'completed',releaseNotes:[{language:'es-419',text:notes}]}]});
+    if(countryScope(await api(edit+'/countryAvailability/production'))!==countries) throw Error('Google intentó cambiar los países de producción; se descartó la edición');
     await api(edit+':validate','POST');await api(edit+':commit','POST');committed=true;
     report('Delipiña '+version+' enviada a producción de Google Play. Google puede requerir revisión.');
   } finally {if(!committed) await api(edit,'DELETE').catch(()=>{});}
