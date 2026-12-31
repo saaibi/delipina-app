@@ -8,7 +8,7 @@ export function countryScope(value) {
   return JSON.stringify({countries:[...new Set(value.countries.map(c=>c.countryCode))].sort(),restOfWorld:!!value.restOfWorld,syncWithProduction:!!value.syncWithProduction});
 }
 
-export async function publishAlpha({code, version, file, token, notes, send = request, allowedCountries = ['CO','VE']}) {
+export async function publishAlpha({code, version, file, token, notes, send = request}) {
   if (!Number.isSafeInteger(code) || code <= 26) throw Error('Código Android inválido');
   const root = `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${bundle}/edits`;
   const api = (path, method, body) => send(path, method, body, {Authorization: 'Bearer ' + token});
@@ -19,7 +19,6 @@ export async function publishAlpha({code, version, file, token, notes, send = re
     const action = alphaAction(await api(edit + '/tracks/alpha'), code);
     if (action !== 'publish') return report('Google Play Alpha: ' + action + ' (' + code + ')');
     const countries=countryScope(await api(edit + '/countryAvailability/alpha'));
-    if(countries!==countryScope({countries:allowedCountries.map(countryCode=>({countryCode})),restOfWorld:false,syncWithProduction:false})) throw Error('Los países de Alpha no coinciden con los autorizados; revisa Play Console antes de publicar');
     const existing = await api(edit + '/bundles');
     if (!existing.bundles?.some(b => Number(b.versionCode) === code)) {
       const upload = edit.replace('/androidpublisher/v3/', '/upload/androidpublisher/v3/') + '/bundles?uploadType=media';
@@ -37,5 +36,5 @@ export async function publishAlpha({code, version, file, token, notes, send = re
   }
 }
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
-  await publishAlpha({code:Number(required('BUILD_CODE')),version:required('VERSION'),file:required('AAB_PATH'),token:required('PLAY_TOKEN'),notes:required('RELEASE_NOTES'),allowedCountries:(process.env.ALPHA_COUNTRIES||'CO,VE').split(',').map(c=>c.trim()).filter(Boolean)});
+  await publishAlpha({code:Number(required('BUILD_CODE')),version:required('VERSION'),file:required('AAB_PATH'),token:required('PLAY_TOKEN'),notes:required('RELEASE_NOTES')});
 }

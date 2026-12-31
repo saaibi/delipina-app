@@ -120,7 +120,6 @@ jobs:
       - name: Publicar exclusivamente en la prueba cerrada Alpha
         env:
           PLAY_TOKEN: ${{ steps.google.outputs.access_token }}
-          ALPHA_COUNTRIES: ${{ vars.DELIPINA_PLAY_COUNTRIES || 'CO,VE' }}
         run: node scripts/release/play.mjs
   apple:
     needs: release

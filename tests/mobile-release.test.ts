@@ -68,13 +68,13 @@ test('Alpha conserva borradores y nunca acepta un track de producción', () => {
   assert.equal(alphaAction({track:'alpha',releases:[{status:'completed',versionCodes:['28']}]},27),'newer');
 });
 
-test('La entrega Android reutiliza un bundle existente y solo modifica Alpha', async () => {
+test('Alpha respeta los países ampliados por el usuario y reutiliza el bundle existente', async () => {
   const calls: Array<{url:string,method:string|undefined,body:any}>=[];
   const send=async(url:string,method?:string,body?:any)=>{
     calls.push({url,method,body});
     if(url.endsWith('/edits')) return {id:'edit'};
     if(url.endsWith('/tracks/alpha')&&!method) return {track:'alpha',releases:[]};
-    if(url.endsWith('/countryAvailability/alpha')) return {countries:[{countryCode:'CO'},{countryCode:'VE'}],restOfWorld:false,syncWithProduction:false};
+    if(url.endsWith('/countryAvailability/alpha')) return {countries:[{countryCode:'CO'},{countryCode:'VE'},{countryCode:'EC'}],restOfWorld:true,syncWithProduction:true};
     if(url.endsWith('/bundles')) return {bundles:[{versionCode:27}]};
     return {};
   };
@@ -82,6 +82,8 @@ test('La entrega Android reutiliza un bundle existente y solo modifica Alpha', a
   const change=calls.find(c=>c.method==='PATCH');
   assert.ok(change?.url.endsWith('/tracks/alpha'));
   assert.deepEqual(change?.body.releases[0].versionCodes,['27']);
+  assert.equal(change?.body.releases[0].countryTargeting,undefined);
+  assert.equal(calls.filter(c=>c.url.endsWith('/countryAvailability/alpha')).length,2);
   assert.ok(calls.some(c=>c.url.endsWith(':validate')));
   assert.ok(calls.some(c=>c.url.endsWith(':commit')));
   assert.ok(calls.every(c=>!c.url.includes('/production')&&!c.url.includes('/tracks/internal')));
