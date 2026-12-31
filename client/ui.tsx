@@ -631,11 +631,9 @@ export function Navigation({
           display: { xs: "block", md: "none" },
           position: "fixed",
           bottom: 0,
-          left: 0,
-          right: 0,
+          left: "calc(8px + env(safe-area-inset-left, 0px))",
+          right: "calc(8px + env(safe-area-inset-right, 0px))",
           pb: "env(safe-area-inset-bottom, 0px)",
-          pl: "env(safe-area-inset-left, 0px)",
-          pr: "env(safe-area-inset-right, 0px)",
           transform: bottomHidden
             ? "translateY(calc(100% + 8px))"
             : "translateY(0)",
@@ -644,8 +642,8 @@ export function Navigation({
           transition: "transform 180ms ease, opacity 180ms ease",
           "@media (prefers-reduced-motion: reduce)": { transition: "none" },
           mx: "auto",
-          borderRadius: 0,
-          borderTop: "1px solid #dfe6d7",
+          borderRadius: "24px",
+          border: "1px solid #dfe6d7",
           overflow: "hidden",
           zIndex: 1200,
         }}
