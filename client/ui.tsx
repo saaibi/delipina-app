@@ -630,20 +630,22 @@ export function Navigation({
         sx={{
           display: { xs: "block", md: "none" },
           position: "fixed",
-          bottom: 0,
+          bottom: "max(4px, env(safe-area-inset-bottom, 0px))",
           left: "calc(8px + env(safe-area-inset-left, 0px))",
           right: "calc(8px + env(safe-area-inset-right, 0px))",
-          pb: "env(safe-area-inset-bottom, 0px)",
+          p: "4px",
           transform: bottomHidden
-            ? "translateY(calc(100% + 8px))"
+            ? "translateY(calc(100% + 8px + env(safe-area-inset-bottom, 0px)))"
             : "translateY(0)",
           opacity: bottomHidden ? 0 : 1,
           pointerEvents: bottomHidden ? "none" : "auto",
           transition: "transform 180ms ease, opacity 180ms ease",
           "@media (prefers-reduced-motion: reduce)": { transition: "none" },
           mx: "auto",
-          borderRadius: "24px",
+          borderRadius: "999px",
           border: "1px solid #dfe6d7",
+          backgroundColor: "rgba(255, 255, 255, 0.96)",
+          boxShadow: "0 4px 18px rgba(20, 62, 43, 0.16)",
           overflow: "hidden",
           zIndex: 1200,
         }}
@@ -652,7 +654,7 @@ export function Navigation({
           value={view === "recurrences" ? "orders" : view}
           showLabels
           sx={{
-            height: 68,
+            height: 64,
             overflowX: "auto",
             justifyContent: mobileNav.length > 4 ? "flex-start" : "center",
             backgroundColor: "transparent",
@@ -676,6 +678,25 @@ export function Navigation({
                 minWidth: 64,
                 flexShrink: 0,
                 fontSize: 11,
+                px: 0.75,
+                py: 0.75,
+                mx: "2px",
+                borderRadius: "999px",
+                color: "text.secondary",
+                transition: "background-color 180ms ease, color 180ms ease",
+                "&.Mui-selected": {
+                  color: "primary.main",
+                  backgroundColor: "#e4eddc",
+                },
+                "& .MuiBottomNavigationAction-label": {
+                  fontSize: "0.6875rem",
+                  fontWeight: 600,
+                  mt: 0.5,
+                  whiteSpace: "nowrap",
+                  "&.Mui-selected": { fontSize: "0.6875rem", fontWeight: 700 },
+                },
+                "& .MuiSvgIcon-root": { fontSize: 25 },
+                "@media (prefers-reduced-motion: reduce)": { transition: "none" },
                 touchAction: "manipulation",
               }}
             />
