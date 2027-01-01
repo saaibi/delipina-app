@@ -8,8 +8,10 @@ import Insights from "@mui/icons-material/Insights";
 import CalendarMonth from "@mui/icons-material/CalendarMonth";
 import Settings from "@mui/icons-material/Settings";
 import NotificationsOutlined from "@mui/icons-material/NotificationsOutlined";
+import Campaign from "@mui/icons-material/Campaign";
 
 const icons = {
+  announcements: Campaign,
   orders: ReceiptLong,
   credits: Payments,
   portfolio: Payments,

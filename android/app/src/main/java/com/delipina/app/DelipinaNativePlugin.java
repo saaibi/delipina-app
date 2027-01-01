@@ -32,7 +32,7 @@ public class DelipinaNativePlugin extends Plugin {
     @Override public void load(){current=new WeakReference<>(this);}
     static void refresh(){DelipinaNativePlugin plugin=current.get();if(plugin!=null)plugin.notifyListeners("refresh",new JSObject());}
     void action(Intent intent){JSObject notice=notice(intent);if(notice.has("id"))notifyListeners("notificationAction",notice,true);}
-    private JSObject notice(Intent intent){JSObject value=new JSObject();if(intent!=null&&intent.hasExtra("notice")){value.put("id",intent.getStringExtra("notice"));value.put("revision",intent.getStringExtra("revision"));value.put("module",intent.getStringExtra("module"));value.put("target_id",intent.getStringExtra("order")!=null?intent.getStringExtra("order"):intent.getStringExtra("credit"));intent.removeExtra("notice");}return value;}
+    private JSObject notice(Intent intent){JSObject value=new JSObject();if(intent!=null&&intent.hasExtra("notice")){value.put("id",intent.getStringExtra("notice"));value.put("revision",intent.getStringExtra("revision"));value.put("module",intent.getStringExtra("module"));value.put("target_id",intent.getStringExtra("targetId")!=null?intent.getStringExtra("targetId"):intent.getStringExtra("order")!=null?intent.getStringExtra("order"):intent.getStringExtra("credit"));intent.removeExtra("notice");}return value;}
     @PluginMethod public void launchNotice(PluginCall call){call.resolve(notice(getActivity().getIntent()));}
 
     @PluginMethod public void signInGoogle(PluginCall call){

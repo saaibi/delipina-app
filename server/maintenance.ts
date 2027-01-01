@@ -3,6 +3,8 @@ import { randomUUID, createHash } from "node:crypto";
 import { tx, fail, databaseSchema, schemaIdentifier } from "./db.js";
 // Parent-first order is also the restore order; all names are fixed, never input.
 export const operationalTables = [
+  "announcements",
+  "announcement_recipients",
   "business_days",
   "demo_batches",
   "branches",

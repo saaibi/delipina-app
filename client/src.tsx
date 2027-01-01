@@ -1,4 +1,5 @@
 import { LoadingScreen } from "./loading-screen";
+import { AnnouncementsManager, AnnouncementViewer } from "./announcements";
 import { ReviewLogin } from "./review-login";
 import { AppleWebButton } from "./apple-web";
 import { profileNavigation } from "./ui";
@@ -128,6 +129,7 @@ const date = (s) =>
     minute: "2-digit",
   });
 function App() {
+  const [announcement, ANN] = useState<any>(null);
   const [user, U] = useState(null),
     [config, C] = useState(null),
     [loading, L] = useState(true),
@@ -166,6 +168,7 @@ function App() {
   const authEpoch = useRef(0),
     subject = useRef<string | null>(null);
   function clearData() {
+    ANN(null);
     authEpoch.current++;
     subject.current = null;
     O([]);
@@ -240,7 +243,9 @@ function App() {
         S(n.title);
         return;
       }
-      if (n.module === "orders") {
+      if (n.module === "announcements") {
+        ANN(await api('/announcements/' + n.target_id));
+      } else if (n.module === "orders") {
         V("orders");
         ST("");
         const order =
@@ -262,11 +267,11 @@ function App() {
     const order = q.get("order"),
       credit = q.get("credit"),
       id = q.get("notice");
-    if (id && (order || credit || q.get("module") === "analytics"))
+    if (id && (order || credit || q.get("module") === "analytics" || q.get("module") === "announcements"))
       void openNotice({
         id,
-        target_id: order || credit,
-        module: order ? "orders" : credit ? "credits" : "analytics",
+        target_id: q.get("announcement") || order || credit,
+        module: q.get("module") === "announcements" ? "announcements" : order ? "orders" : credit ? "credits" : "analytics",
         revision: q.get("revision") ? Number(q.get("revision")) : undefined,
       });
     else if (order)
@@ -276,6 +281,19 @@ function App() {
   }, [user?.id]);
   const push = usePushPreferences(user?.demo ? undefined : user?.id, config);
   const guide = useGuide(user, settings, loading);
+  useEffect(() => {
+    if (!user || loading || modal || drawer || guide.open || announcement) return;
+    let active = true;
+    const check = () => {
+      if (!document.hidden) api('/announcements/pending').then(value => {
+        if (active && subject.current === user.id && value.announcement) ANN(value.announcement);
+      }).catch(() => {});
+    };
+    check();
+    const timer = setInterval(check, 30000);
+    document.addEventListener('visibilitychange', check);
+    return () => {active = false; clearInterval(timer); document.removeEventListener('visibilitychange', check);};
+  }, [user?.id, loading, modal, drawer, guide.open, refreshToken, announcement?.id]);
   useEffect(() => {
     if (!user) return;
     const timer = setInterval(() => {
@@ -860,6 +878,8 @@ function App() {
         onAction={M}
         settings={settings}
       />
+      {modal === 'announcements' && user.role === 'admin' && <AnnouncementsManager onClose={() => M(null)} />}
+      {announcement && <AnnouncementViewer key={announcement.id} value={announcement} onClose={() => { ANN(null); void run(() => refresh()); }} />}
       {user.demo && <Alert severity="info" sx={{ mx: 2, mt: 1 }}>Demostración · Datos ficticios · Sin operaciones reales</Alert>}
       <WorkspaceDialog full={prep && full} onClose={() => F(false)}>
         <main
@@ -1244,7 +1264,7 @@ function App() {
           />
         </NoticeDrawer>
       )}
-      {modal && (
+      {modal && modal !== 'announcements' && (
         <Modal
           wide={
             modal === "users" ||

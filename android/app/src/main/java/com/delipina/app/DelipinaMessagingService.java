@@ -25,6 +25,7 @@ public class DelipinaMessagingService extends FirebaseMessagingService {
     static int moduleIcon(String module){
         if(module==null)return R.drawable.ic_notification;
         switch(module){
+            case "announcements":return R.drawable.ic_notice_announcements;
             case "orders":case "audit":return R.drawable.ic_notice_orders;
             case "credits":case "payments":case "portfolio":return R.drawable.ic_notice_payments;
             case "deliveries":return R.drawable.ic_notice_deliveries;
@@ -39,10 +40,14 @@ public class DelipinaMessagingService extends FirebaseMessagingService {
     }
     static String tag(Map<String,String> data){return "orders".equals(data.get("module")) && !data.getOrDefault("targetId","").isEmpty() ? "order:"+data.get("targetId") : data.get("id");}
     static void show(Context context,Map<String,String> data){
+        long expiresAt=0;
+        try{expiresAt=Long.parseLong(data.getOrDefault("expiresAt","0"));}catch(NumberFormatException ignored){}
+        if(expiresAt>0 && expiresAt<=System.currentTimeMillis())return;
         NotificationManager manager=(NotificationManager)context.getSystemService(Context.NOTIFICATION_SERVICE);
         if(Build.VERSION.SDK_INT>=26)manager.createNotificationChannel(new NotificationChannel("orders","Pedidos y entregas",NotificationManager.IMPORTANCE_DEFAULT));
         String id=data.get("id"), target=data.getOrDefault("targetId","");
         Intent intent=new Intent(context,MainActivity.class).putExtra("notice",id).putExtra("revision",data.get("revision")).putExtra("module",data.get("module"));
+        if(!target.isEmpty())intent.putExtra("targetId",target);
         if(!target.isEmpty() && ("credits".equals(data.get("module")) || "orders".equals(data.get("module"))))intent.putExtra("credits".equals(data.get("module"))?"credit":"order",target);
         intent.setData(android.net.Uri.parse("delipina://notification/"+id));
         PendingIntent tap=PendingIntent.getActivity(context,0,intent,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
@@ -57,6 +62,7 @@ public class DelipinaMessagingService extends FirebaseMessagingService {
             .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
             .setContentIntent(tap).setDeleteIntent(action(context,data,"dismiss")).setAutoCancel(true).setOnlyAlertOnce(true)
             .setCategory(NotificationCompat.CATEGORY_EVENT).setVisibility(NotificationCompat.VISIBILITY_PRIVATE);
+        if(expiresAt>0)builder.setTimeoutAfter(expiresAt-System.currentTimeMillis());
         try {
             var logo=context.getDrawable(R.mipmap.ic_launcher);
             Bitmap bitmap=Bitmap.createBitmap(128,128,Bitmap.Config.ARGB_8888);

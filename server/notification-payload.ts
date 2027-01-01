@@ -18,6 +18,7 @@ export function notificationPayload(row: any): Record<string, string> {
     id: row.notification_id || row.id,
     title: noticeTitle(row.title),
     revision: String(row.revision),
+    ...(row.expires_at ? { expiresAt: String(+new Date(row.expires_at)) } : {}),
     module: row.module || "orders",
     targetId: row.target_id || "",
     status: row.status || "",
@@ -26,7 +27,7 @@ export function notificationPayload(row: any): Record<string, string> {
     deliveryWindow,
     body:
       [clientName, deliveryWindow].filter(Boolean).join(" · ") ||
-      "Toca para consultar el detalle.",
+      (row.module === 'announcements' ? 'Tienes un anuncio de Delipiña. Disponible durante 24 horas.' : "Toca para consultar el detalle."),
     canRespond: String(
       !!row.can_respond &&
         row.status === "pending" &&

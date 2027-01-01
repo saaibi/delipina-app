@@ -11,6 +11,64 @@ const app = nest.getHttpServer();
 import { pool } from "../dist-server/db.js";
 
 const origin = "http://localhost:3000";
+
+test("Anuncios: permisos, audiencia, cierre persistente, 24 horas y reenvío idempotente", async () => {
+  const admin=randomUUID(), client=randomUUID(), staff=randomUUID(), outsider=randomUUID(), inactive=randomUUID();
+  const token=randomUUID(), clientToken=randomUUID(), outsideToken=randomUUID();
+  for (const [id,role,active] of [[admin,'admin',true],[client,'client',true],[staff,'preparation',true],[outsider,'client',true],[inactive,'client',false]])
+    await pool.query("INSERT INTO users(id,email,name,role,active) VALUES($1,$2,'Anuncios',$3,$4)",[id,id+'@announcements.test',role,active]);
+  for(const [t,id] of [[token,admin],[clientToken,client],[outsideToken,outsider]]) await pool.query("INSERT INTO sessions(token,user_id,expires_at) VALUES($1,$2,now()+interval '1 day')",[t,id]);
+  try {
+  const api=(t,method,path,body?)=>{const r=request(app)[method]('/api/announcements'+path).set('Cookie','session='+t).set('Origin',origin);return body?r.send(body):r;};
+  const image='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a/zQAAAAASUVORK5CYII=';
+  const b={requestKey:randomUUID(),title:'Comunicado',message:'Horario de entregas',audience:'selected',selectedIds:[client,client,staff,inactive],image};
+  assert.equal((await api(clientToken,'post','',b)).status,403);
+  assert.equal((await api(clientToken,'get','/recipients')).status,403);
+  assert.equal((await api(clientToken,'get','/history')).status,403);
+  const sent=await api(token,'post','',b);assert.equal(sent.status,200,JSON.stringify(sent.body));assert.equal(sent.body.recipients,2);
+  const id=sent.body.id;
+  assert.equal((await api(token,'post','',b)).body.id,id);
+  assert.equal((await pool.query("SELECT count(*)::int n FROM notifications WHERE module='announcements' AND target_id=$1",[id])).rows[0].n,2);
+  const pending=await api(clientToken,'get','/pending');assert.equal(pending.body.announcement.id,id);assert.ok(pending.body.announcement.image_url.startsWith('data:image/png;base64,'));
+  const lifetime=+new Date(pending.body.announcement.expires_at)-+new Date(pending.body.announcement.created_at);assert.ok(Math.abs(lifetime-86400000)<1000);
+  assert.equal((await api(outsideToken,'get','/'+id)).status,404);
+  assert.equal((await api(outsideToken,'post','/'+id+'/close')).status,404);
+  assert.equal((await api(clientToken,'post','/'+id+'/close')).status,200);
+  assert.equal((await api(clientToken,'get','/pending')).body.announcement,null);
+  assert.equal((await pool.query("SELECT read FROM notifications WHERE module='announcements' AND target_id=$1 AND user_id=$2",[id,client])).rows[0].read,true);
+  // Re-send creates a fresh receipt and a fresh 24-hour window, while retry stays deduplicated.
+  const resend={requestKey:randomUUID(),sourceId:id};
+  const again=await api(token,'post','',resend);assert.equal(again.status,200);assert.notEqual(again.body.id,id);
+  assert.equal((await api(token,'post','',resend)).body.id,again.body.id);
+  assert.equal((await api(clientToken,'get','/pending')).body.announcement.id,again.body.id);
+  await pool.query("UPDATE announcements SET expires_at=now()-interval '1 second' WHERE id=ANY($1::uuid[])",[[id,again.body.id]]);
+  await pool.query("UPDATE notifications SET expires_at=now()-interval '1 second' WHERE module='announcements' AND target_id=ANY($1::text[])",[[id,again.body.id]]);
+  assert.equal((await api(clientToken,'get','/pending')).body.announcement,null);
+  assert.equal((await api(clientToken,'get','/'+again.body.id)).status,404);
+  const notices=await request(app).get('/api/notifications/page').set('Cookie','session='+clientToken);assert.equal(notices.body.rows.some(n=>n.module==='announcements'),false);
+  assert.equal((await api(token,'get','/'+id)).status,200); // history survives expiration
+  const history=await api(token,'get','/history');assert.ok(history.body.rows.some(a=>a.id===again.body.id));assert.equal(history.body.rows[0].image,undefined);
+  for(const audience of ['clients','staff','all']) {
+    const r=await api(token,'post','',{...b,requestKey:randomUUID(),audience});assert.equal(r.status,200,JSON.stringify(r.body));
+    const ids=(await pool.query('SELECT user_id FROM announcement_recipients WHERE announcement_id=$1',[r.body.id])).rows.map(x=>x.user_id);
+    assert.equal(ids.includes(client),audience!=='staff');assert.equal(ids.includes(staff),audience!=='clients');assert.equal(ids.includes(inactive),false);
+  }
+  assert.equal((await api(token,'post','',{...b,requestKey:randomUUID(),selectedIds:[]})).status,400);
+  assert.equal((await api(token,'post','',{...b,requestKey:randomUUID(),image:'not an image'})).status,400);
+  assert.equal((await api(token,'post','',{...b,requestKey:randomUUID(),selectedIds:['bad']})).status,400);
+  } finally {
+    const ids=(await pool.query('SELECT id::text FROM announcements WHERE created_by=$1',[admin])).rows.map(r=>r.id);
+    await pool.query("DELETE FROM push_deliveries WHERE notification_id IN (SELECT id FROM notifications WHERE module='announcements' AND target_id=ANY($1::text[]))",[ids]);
+    await pool.query("DELETE FROM native_push_deliveries WHERE notification_id IN (SELECT id FROM notifications WHERE module='announcements' AND target_id=ANY($1::text[]))",[ids]);
+    await pool.query("DELETE FROM notifications WHERE module='announcements' AND target_id=ANY($1::text[])",[ids]);
+    await pool.query('DELETE FROM announcements WHERE created_by=$1',[admin]);
+    await pool.query('DELETE FROM sessions WHERE user_id=ANY($1::uuid[])',[[admin,client,staff,outsider,inactive]]);
+    await pool.query('DELETE FROM audit WHERE actor_id=ANY($1::uuid[])',[[admin,client,staff,outsider,inactive]]);
+    await pool.query('DELETE FROM users WHERE id=ANY($1::uuid[])',[[admin,client,staff,outsider,inactive]]);
+  }
+
+});
+
 test("Notificaciones: páginas de 20, cursor estable y aislamiento de usuario", async () => {
   const id = randomUUID(), other = randomUUID(), token = randomUUID();
   await pool.query("INSERT INTO users(id,email,name,role) VALUES($1,$2,'Paginación','client'),($3,$4,'Otro','client')", [id,id+'@paging.test',other,other+'@paging.test']);

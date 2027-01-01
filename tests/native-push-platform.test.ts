@@ -1,6 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { nativeMessage } from "../server/native-push.js";
+test("Anuncios push conservan su vencimiento en Android y APNs", () => {
+  const expires = Date.now() + 60000;
+  const data = {id:'announcement',module:'announcements',title:'Anuncio',body:'Comunicado',expiresAt:String(expires)};
+  const android = nativeMessage('token',data) as any;
+  assert.ok(Number(android.android.ttl.replace('s','')) <= 60);
+  assert.ok(Number(android.android.ttl.replace('s','')) >= 58);
+  const ios = nativeMessage('token',data,'ios') as any;
+  assert.equal(ios.apns.headers['apns-expiration'],String(Math.floor(expires/1000)));
+});
 test("FCM mantiene Android data y envía alerta APNs con cliente, horario y agrupación estable", () => {
   const data = {
     id: "notice",

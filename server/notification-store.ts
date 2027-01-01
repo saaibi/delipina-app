@@ -3,7 +3,7 @@ import type { PoolClient } from "pg";
 import { randomUUID } from "node:crypto";
 export interface NoticeInput {
   key: string;
-  module: "orders" | "credits" | "analytics";
+  module: "orders" | "credits" | "analytics" | "announcements";
   targetId: string;
   title: string;
   status?: string;
@@ -97,5 +97,5 @@ export async function notifyOrder(
   });
 }
 export function noticeVisibility() {
-  return `n.user_id=$1 AND NOT n.dismissed AND n.available_at<=now() AND (n.module<>'credits' OR NOT EXISTS(SELECT 1 FROM users a WHERE a.id=$1 AND a.role='client_member' AND NOT a.can_view_portfolio)) AND (n.order_id IS NULL OR o.id IS NOT NULL AND (($2 IN ('admin','preparation','plant_admin') OR $2='custom' AND EXISTS(SELECT 1 FROM users a WHERE a.id=$1 AND a.permissions ?| array['orders','plant'])) OR $2 IN ('client','client_member') AND o.client_id=COALESCE((SELECT a.client_account_id FROM users a WHERE a.id=$1),$1) OR $2='courier' AND (o.courier_id=$1 OR o.courier_id IS NULL AND o.status NOT IN ('rejected','cancelled','delivered'))))`;
+  return `n.user_id=$1 AND NOT n.dismissed AND n.available_at<=now() AND (n.expires_at IS NULL OR n.expires_at>now()) AND (n.module<>'credits' OR NOT EXISTS(SELECT 1 FROM users a WHERE a.id=$1 AND a.role='client_member' AND NOT a.can_view_portfolio)) AND (n.order_id IS NULL OR o.id IS NOT NULL AND (($2 IN ('admin','preparation','plant_admin') OR $2='custom' AND EXISTS(SELECT 1 FROM users a WHERE a.id=$1 AND a.permissions ?| array['orders','plant'])) OR $2 IN ('client','client_member') AND o.client_id=COALESCE((SELECT a.client_account_id FROM users a WHERE a.id=$1),$1) OR $2='courier' AND (o.courier_id=$1 OR o.courier_id IS NULL AND o.status NOT IN ('rejected','cancelled','delivered'))))`;
 }

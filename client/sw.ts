@@ -7,6 +7,7 @@ function notificationIcon(module: string, badge = false) {
   };
   const name = aliases[module] || module;
   const known = [
+    "announcements",
     "orders",
     "payments",
     "deliveries",
@@ -71,13 +72,14 @@ sw.addEventListener("fetch", (e) => {
 });
 sw.addEventListener("push", (e) => {
   const d = e.data?.json() || {};
+  if (d.expiresAt && Number(d.expiresAt) <= Date.now()) return;
   const query = new URLSearchParams({
     notice: d.id || "",
     revision: String(d.revision || 1),
     module: d.module || "orders",
   });
   if (d.targetId)
-    query.set(d.module === "credits" ? "credit" : "order", d.targetId);
+    query.set(d.module === "announcements" ? "announcement" : d.module === "credits" ? "credit" : "order", d.targetId);
   e.waitUntil(
     sw.registration.showNotification(d.title || "Delipiña", {
       body: d.body || "Toca para consultar el detalle.",

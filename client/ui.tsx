@@ -2,6 +2,7 @@ import { useAutoHideNavigation } from "./interactions";
 import { nativeApp } from "./native";
 import AccessTime from "@mui/icons-material/AccessTime";
 import MoreVert from "@mui/icons-material/MoreVert";
+import Campaign from "@mui/icons-material/Campaign";
 import DeleteOutline from "@mui/icons-material/Delete";
 import DoneAll from "@mui/icons-material/DoneAll";
 import DialogActions from "@mui/material/DialogActions";
@@ -743,6 +744,7 @@ export function SecondaryActions({ role, user, onAction, settings }: any) {
     role === "admin"
       ? [
           ["Crear pedido", ReceiptLong, () => onAction("order")],
+          ["Enviar anuncio", Campaign, () => onAction("announcements")],
           ["Crear sucursal", AddLocationAlt, () => onAction("branch")],
           [
             "Autorizar cupo",
@@ -763,7 +765,7 @@ export function SecondaryActions({ role, user, onAction, settings }: any) {
             ]
           : [];
   const allowed = actions.filter(([name]) =>
-    isModuleEnabled(
+    name === "Enviar anuncio" || isModuleEnabled(
       settings,
       name === "Precio especial"
         ? "catalog"

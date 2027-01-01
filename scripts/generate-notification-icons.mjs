@@ -3,6 +3,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 const icons = {
+  announcements: "Campaign",
   orders: "ReceiptLong",
   payments: "Payments",
   deliveries: "LocalShipping",
